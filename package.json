@@ -1,0 +1,13 @@
+{
+  "name": "game-hall",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "游戏大厅：掼蛋 / 填大坑 / 血战麻将 统一入口",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  }
+}

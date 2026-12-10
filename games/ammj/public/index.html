@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>美国麻将</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh; position: fixed; inset: 0; background: #0a2a12; overflow: hidden; touch-action: none; overscroll-behavior: none; }
+    #loading {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      color: #ffd97a; font: 16px/1.6 system-ui, sans-serif; letter-spacing: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div id="loading">正在加载引擎…</div>
+  <script src="egret2d.js"></script>
+  <script type="module">
+    try {
+      await import('./game.mjs');
+    } catch (e) {
+      document.getElementById('loading').textContent = '加载失败: ' + (e && e.message || e);
+      throw e;
+    }
+    document.getElementById('loading')?.remove();
+  </script>
+
+<script>
+/* 手机全屏：进入页面即尝试；浏览器要求用户手势时，在首次触摸/点击（捕获阶段）自动补触发 */
+(function () {
+  var el = document.documentElement;
+  if (!el.requestFullscreen) return;
+  if (!window.matchMedia || !matchMedia('(pointer: coarse)').matches) return;
+  if (window.innerWidth > 900) return;
+  var tried = false;
+  function enter() {
+    if (document.fullscreenElement) return;
+    var p = el.requestFullscreen();
+    if (p && p.catch) p.catch(function () {});
+  }
+  function firstGesture() {
+    if (tried || document.fullscreenElement) return;
+    tried = true;
+    enter();
+  }
+  window.addEventListener('touchend', firstGesture, { capture: true, passive: true });
+  window.addEventListener('pointerup', firstGesture, { capture: true, passive: true });
+  window.addEventListener('click', firstGesture, { capture: true });
+  enter();
+})();
+</script>
+</body>
+</html>

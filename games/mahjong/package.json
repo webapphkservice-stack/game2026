@@ -1,0 +1,13 @@
+{
+  "name": "xuezhan-mahjong",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "四川血战麻将（白鹭引擎 7.0.6 + WebSocket）",
+  "scripts": {
+    "start": "node server/index.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

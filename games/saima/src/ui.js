@@ -1,0 +1,794 @@
+/* 赛马界面：下注大厅、赛道与奔跑动画、结果弹层，图片素材来自 umawalk */
+(function (root) {
+  'use strict';
+
+  var SM = root.SM || (root.SM = {});
+
+  var C = {
+    bgTop: 0x14432e,
+    bgBottom: 0x0a2318,
+    skyTop: 0x8fd0ea,
+    skyBottom: 0xd8eecf,
+    gold: 0xd9b45f,
+    goldSoft: 0xe8c06a,
+    text: 0xeaf5ef,
+    dim: 0xa8c8b4,
+    panel: 0x0a1f16,
+    laneA: 0x2e7d4f,
+    laneB: 0x2a734a,
+    laneLine: 0x7fc79c,
+    trackEdge: 0x1e5c3a,
+    red: 0xd9534f,
+    face: 0xfbf7ec,
+    ink: 0x22302c
+  };
+
+  // 号码牌颜色：与服务端 COLORS 一致（13 匹）
+  var PALETTE = [
+    0x3b6fd4, 0xd45a3b, 0x3bd46f, 0xd4a53b, 0x9b3bd4, 0x3bc4d4,
+    0xd43b4d, 0xd43b8a, 0x8ad43b, 0x3bd4a5, 0x3b4dd4, 0xd4d33b, 0x8a5a2b
+  ];
+
+  var UI = {
+    g: null,
+    app: null,
+    W: 0,
+    H: 0,
+    landscape: false,
+    refs: {},
+    rows: [],        // lobby 13 行
+    horses: [],      // race 13 马 {group, imgSlot, frames, plate, num, rank}
+    geo: null,       // 赛道几何
+    overlayNodes: [],
+    toastNode: null,
+    toastUntil: 0,
+    imagesReady: false,
+    lastLeader: -1,
+
+    init: function (g, app) {
+      var sz = this.realSize(g);
+      this.g = g;
+      this.app = app;
+      this.W = sz.w;
+      this.H = sz.h;
+      this.landscape = this.W / this.H > 1.02;
+      this.refs = {};
+      this.rows = [];
+      this.horses = [];
+      this.overlayNodes = [];
+      this.imagesReady = false;
+      this.computeGeometry(); // 先定几何，build 时烘焙的图形才有尺寸
+
+      this.buildBackground();
+      this.buildTopBar();
+      this.buildLobby();
+      this.buildRace();
+      this.buildToast();
+      this.layout();
+      this.sync();
+      this.syncCoins();
+      var self = this;
+      this.loadImages().then(function () {
+        self.imagesReady = true;
+        self.layout();
+      });
+    },
+
+    // 静态几何（横竖屏各一套；图形烘焙由 layout() 里 redrawXxx 按最新几何重绘）
+    computeGeometry: function () {
+      var W = this.W, H = this.H;
+      var portrait = !this.landscape;
+      this.rowW = portrait ? Math.min(W - 40, 680) : 470;
+      if (portrait) {
+        // lobby 行高/间距随屏高压缩（高屏 1440 行高 63 不变；矮屏平板/折叠屏 900~1000 也能放下）
+        this.rowH = Math.max(40, Math.min(74, (H - 620) / 13));
+        this.rowGap = H < 1000 ? 5 : 8;
+      } else {
+        // 横屏两列 7 行：行距随屏高收缩，矮屏（手机横屏 H≈590）不溢出
+        this.rowGap = Math.max(48, Math.min(70, Math.floor((H - 170) / 7)));
+        this.rowH = Math.max(44, Math.min(62, this.rowGap - 4));
+      }
+      // 泳道高：竖屏 max(44, min(84, (H-460)/13))，横屏自适应（28..62），保证 13 条泳道放得下
+      var laneH = portrait ? Math.max(44, Math.min(84, (H - 460) / 13)) : Math.max(28, Math.min(62, (H - 330) / 13));
+      var laneTop = Math.min(H - 13 * laneH - 40, portrait ? 400 : 250);
+      var dx = (typeof this.cx === 'number' ? this.cx : W / 2) - W / 2;
+      this.geo = {
+        skyY: portrait ? 240 : 160, skyH: portrait ? 150 : 110,
+        // 解说文字在泳道上方 110px，过矮屏幕时兜底不越过顶栏
+        commentY: Math.max(88, laneTop - 110),
+        laneTop: laneTop, laneH: laneH,
+        startX: portrait ? W - 90 + dx : W - 80 + dx, endX: portrait ? 100 + dx : 110 + dx,
+        horseW: laneH
+      };
+    },
+
+    realSize: function (g) {
+      var w, h;
+      try {
+        if (g.screen && g.screen.width) { w = g.screen.width; h = g.screen.height; }
+        else { w = g.width; h = g.height; }
+      } catch (e) { w = g.width; h = g.height; }
+      if (!w || !h) { w = g.width; h = g.height; }
+      return { w: w, h: h };
+    },
+
+    /* ---------- 构建 ---------- */
+
+    buildBackground: function () {
+      this.refs.bg = this.g.sprite(function () {}, this.g.world);
+    },
+
+    buildTopBar: function () {
+      var g = this.g, self = this;
+      this.refs.bar = g.sprite(function () {}, g.ui);
+
+      this.refs.title = g.text('赛马', { x: 34, y: 22, size: 24, color: C.gold, bold: true });
+      this.refs.coinsBadge = g.sprite(function (gg) {
+        gg.beginFill(0x000000, 0.22).drawRoundRect(-70, -15, 140, 30, 15).endFill();
+        gg.lineStyle(1.3, C.gold, 0.85).drawRoundRect(-70, -15, 140, 30, 15);
+        gg.lineStyle();
+      }, g.ui);
+      this.refs.coinsText = g.text('💰 --', {
+        x: 0, y: 0, size: 15, color: C.goldSoft, align: 'center', baseline: 'middle', bold: true, layer: this.refs.coinsBadge
+      });
+      this.refs.lobbyBtn = this.makeButton('大厅', 82, 36, {
+        fill: 0x123a2c, stroke: 0x2f6a4d, color: C.text, size: 15,
+        onTap: function () { self.app.exit(); }
+      });
+    },
+
+    buildLobby: function () {
+      var g = this.g, self = this;
+      this.refs.lobbyLayer = g.sprite(function () {}, g.ui);
+
+      this.refs.sub = g.text('选一匹马下注 · 冠军按赔率派奖', {
+        x: 0, y: 0, size: 15, color: C.dim, align: 'center', layer: this.refs.lobbyLayer
+      });
+
+      for (var i = 0; i < 13; i++) {
+        (function (idx) {
+          var row = g.sprite(function () {}, self.refs.lobbyLayer); // 图形由 redrawRow 按最新几何重绘
+          row.touchChildren = false;
+          g.onTap(row, function () { self.onRowTap(idx + 1); });
+
+          var num = g.text(String(idx + 1), {
+            x: -self.rowW / 2 + 44, y: 0, size: 20, color: 0xffffff,
+            align: 'center', baseline: 'middle', bold: true, layer: row
+          });
+          var horseImgSlot = g.sprite(function () {}, row); // 马图占位（loadImages 后填充）
+          horseImgSlot.x = -self.rowW / 2 + 118;
+          horseImgSlot.y = 0;
+          var name = g.text('--', {
+            x: -self.rowW / 2 + 175, y: 0, size: 20, color: C.text, align: 'left', baseline: 'middle', bold: true, layer: row
+          });
+          var odds = g.text('赔率 --', {
+            x: 90, y: 0, size: 17, color: C.goldSoft, align: 'left', baseline: 'middle', layer: row
+          });
+          var selBox = g.sprite(function () {}, row); // 图形由 redrawRow 重绘；挂在行卡下，跟随行移动
+          selBox.visible = false;
+
+          self.rows.push({
+            row: row, num: num, slot: horseImgSlot, name: name, odds: odds, selBox: selBox
+          });
+        })(i);
+      }
+
+      this.refs.amountLabel = g.text('注额', {
+        x: 0, y: 0, size: 15, color: C.dim, align: 'center', layer: this.refs.lobbyLayer
+      });
+      this.refs.amountBtns = [];
+      var AMOUNTS = [10, 25, 50, 100];
+      for (var a = 0; a < AMOUNTS.length; a++) {
+        (function (n) {
+          var btn = self.makeButton(String(n), 118, 52, {
+            fill: 0x123a2c, stroke: 0x2f6a4d, color: C.text, size: 17,
+            onTap: function () { self.app.state.amount = n; self.syncAmounts(); }
+          }, self.refs.lobbyLayer);
+          btn.__amount = n;
+          self.refs.amountBtns.push(btn);
+        })(AMOUNTS[a]);
+      }
+
+      this.refs.betBtn = this.makeButton('选择一匹马', 320, 62, {
+        fill: 0xd9b45f, color: 0x241a08, size: 19, bold: true,
+        onTap: function () { self.confirmBet(); }
+      }, this.refs.lobbyLayer);
+    },
+
+    buildRace: function () {
+      var g = this.g;
+      this.refs.raceLayer = g.sprite(function () {}, g.ui);
+
+      // 天空：从屏幕顶部一直铺到赛道上沿（fullbleed，不留顶部空档）；图形由 redrawSky 重绘
+      this.refs.sky = g.sprite(function () {}, this.refs.raceLayer);
+
+      this.refs.standsSlot = g.sprite(function () {}, this.refs.raceLayer);
+      this.refs.cloudSlot1 = g.sprite(function () {}, this.refs.raceLayer);
+      this.refs.cloudSlot2 = g.sprite(function () {}, this.refs.raceLayer);
+      this.refs.goalSlot = g.sprite(function () {}, this.refs.raceLayer);
+      this.refs.gateSlot = g.sprite(function () {}, this.refs.raceLayer);
+
+      // 泳道（图形由 redrawLanes 重绘）
+      this.refs.lanes = g.sprite(function () {}, this.refs.raceLayer);
+
+      this.refs.comment = g.text('等待开赛…', {
+        x: 0, y: 0, size: 19, color: C.goldSoft, align: 'center', bold: true, layer: this.refs.raceLayer
+      });
+
+      // 13 匹马（组：图 + 号码牌 + 名次牌）；第 i 泳道固定出赛 skin=i+1，帧图静态绑定
+      for (var i = 0; i < 13; i++) {
+        var group = g.sprite(function () {}, this.refs.raceLayer);
+        var imgSlot = g.sprite(function () {}, group); // 马图槽（12 帧图由 loadImages 填充）
+        imgSlot.y = 0;
+        var frames = [];
+        for (var f = 0; f < 12; f++) frames.push(null); // 帧占位，loadImages 后填充
+        var plate = g.sprite(function () {}, group); // 号码牌图形由 redrawPlate 重绘
+        plate.y = -this.geo.horseW * 0.55;
+        var num = g.text(String(i + 1), {
+          x: 0, y: plate.y, size: 15, color: 0xffffff, align: 'center', baseline: 'middle', bold: true, layer: group
+        });
+        var rank = g.text('', {
+          x: 0, y: -this.geo.horseW * 0.55 - 26, size: 22, color: C.gold, align: 'center', baseline: 'middle', bold: true, layer: group
+        });
+        this.horses.push({ group: group, imgSlot: imgSlot, frames: frames, plate: plate, num: num, rank: rank, arrived: false, ft: 0, curFrame: -1 });
+      }
+    },
+
+    buildToast: function () {
+      this.toastNode = this.g.text('', {
+        x: 0, y: 0, size: 15, color: 0xffffff, align: 'center', layer: this.g.ui
+      });
+      this.toastNode.visible = false;
+    },
+
+    /* ---------- 烘焙图形重绘（旋转/尺寸变化时由 layout 调用） ---------- */
+
+    redrawBg: function () {
+      var gg = this.refs.bg.graphics;
+      var W = this.W, H = this.H, M = 420;
+      gg.clear();
+      gg.beginFill(C.bgBottom, 1).drawRect(-M, -M, W + M * 2, H + M * 2).endFill();
+      gg.beginLinearGradientFill(0, -M, 0, H + M, [
+        { offset: 0, color: C.bgTop },
+        { offset: 1, color: C.bgBottom }
+      ]).drawRect(-M, -M, W + M * 2, H + M * 2).endFill();
+    },
+
+    redrawBar: function () {
+      var gg = this.refs.bar.graphics;
+      var W = this.W;
+      gg.clear();
+      gg.beginFill(0x000000, 0.28).drawRoundRect(12, 15, W - 24, 54, 14).endFill();
+      gg.beginFill(0x08201a, 0.85).drawRoundRect(12, 12, W - 24, 54, 14).endFill();
+      gg.lineStyle(1.2, 0x2f6a4d, 0.9).drawRoundRect(12, 12, W - 24, 54, 14);
+      gg.lineStyle();
+    },
+
+    redrawRow: function (i) {
+      var r = this.rows[i];
+      var w = this.rowW, h = this.rowH;
+      var gg = r.row.graphics;
+      gg.clear();
+      gg.beginFill(0x0a2018, 0.85).drawRoundRect(-w / 2, -h / 2, w, h, 14).endFill();
+      gg.lineStyle(1.2, 0x2f6a4d, 0.8).drawRoundRect(-w / 2, -h / 2, w, h, 14);
+      gg.lineStyle();
+      // 号码色块（半径随行高收缩，避免小行溢出）
+      gg.beginFill(PALETTE[i], 1).drawCircle(-w / 2 + 44, 0, Math.min(30, h * 0.42)).endFill();
+      var sg = r.selBox.graphics;
+      sg.clear();
+      sg.lineStyle(3, C.gold, 0.95).drawRoundRect(-w / 2, -h / 2, w, h, 14);
+      sg.lineStyle();
+    },
+
+    redrawSky: function () {
+      var gg = this.refs.sky.graphics;
+      var W = this.W, y0 = this.geo.laneTop;
+      gg.clear();
+      gg.beginLinearGradientFill(0, 0, 0, y0, [
+        { offset: 0, color: C.skyTop },
+        { offset: 1, color: C.skyBottom }
+      ]).drawRect(0, 0, W, y0).endFill();
+    },
+
+    redrawLanes: function () {
+      var geo = this.geo;
+      var gg = this.refs.lanes.graphics;
+      gg.clear();
+      var w = geo.startX - geo.endX; // 终点在左，宽度为正
+      for (var i = 0; i < 13; i++) {
+        var y = geo.laneTop + i * geo.laneH;
+        gg.beginFill(i % 2 === 0 ? C.laneA : C.laneB, 1)
+          .drawRect(geo.endX - 60, y, w + 90, geo.laneH).endFill();
+      }
+      gg.beginFill(C.trackEdge, 1).drawRect(geo.endX - 60, geo.laneTop - 8, w + 90, 8).endFill();
+      gg.beginFill(C.trackEdge, 1).drawRect(geo.endX - 60, geo.laneTop + 13 * geo.laneH, w + 90, 8).endFill();
+      // 终点格纹线（左端）
+      var cell = 14;
+      var totalH = 13 * geo.laneH;
+      var rows = Math.ceil(totalH / cell);
+      for (var r = 0; r < rows; r++) {
+        for (var col = 0; col < 2; col++) {
+          if ((r + col) % 2 === 0) {
+            var hh2 = Math.min(cell, totalH - r * cell);
+            if (hh2 <= 0) continue;
+            gg.beginFill(0xffffff, 0.9)
+              .drawRect(geo.endX + col * cell, geo.laneTop + r * cell, cell, hh2)
+              .endFill();
+          }
+        }
+      }
+    },
+
+    redrawPlate: function (i) {
+      var h = this.horses[i];
+      var pr = Math.max(11, Math.round(this.geo.horseW * 0.16)); // 半径随马宽缩放
+      var gg = h.plate.graphics;
+      gg.clear();
+      gg.beginFill(0x000000, 0.35).drawCircle(0, 2, pr + 2).endFill();
+      gg.beginFill(PALETTE[i], 1).drawCircle(0, 0, pr).endFill();
+    },
+
+    // 异步加载图片素材（umawalk 资源）：大厅行图/结果立绘优先并行载完即显示大厅，
+    // 156 张赛道帧图后台并行续载（不阻塞大厅出现）
+    loadImages: async function () {
+      var g = this.g, self = this;
+      try {
+        var mk = function (slot, url, width, dy) {
+          return g.image(url, { x: 0, y: dy || 0, width: width, layer: slot });
+        };
+        // 第一批：场景装饰 + 大厅行图 + 结果立绘（并行，~30 张）
+        var first = [
+          mk(this.refs.standsSlot, 'assets/course/stands.webp', Math.min(560, this.W * 0.4), 0),
+          mk(this.refs.cloudSlot1, 'assets/course/cloud.webp', 150, 0),
+          mk(this.refs.cloudSlot2, 'assets/course/cloud.webp', 110, 0),
+          mk(this.refs.goalSlot, 'assets/course/goal.webp', 72, 0),
+          mk(this.refs.gateSlot, 'assets/course/gate.webp', 88, 0)
+        ];
+        // lobby 每行静态马图 c(i+1)/f00：按高度约束（部分马如 1/8 号画幅撑满，按宽缩放会纵向溢出行卡遮挡文字）
+        for (var r = 0; r < 13; r++) {
+          (function (row, hgt) {
+            first.push(g.image('assets/horses/c' + (r + 1) + '/f00.webp', {
+              x: 0, y: 0, height: hgt, layer: row.slot
+            }).then(function (fp) {
+              row.img = fp;   // 记录句柄与基准高，layout 时随行高缩放
+              row.imgH = hgt;
+            }));
+          })(this.rows[r], Math.max(40, this.rowH - 8));
+        }
+        // 结果弹层用的前三名立绘：13 张常驻隐藏（showResult 时显示并置顶，避免异步挂图被释放）
+        this.finisherImgs = [];
+        for (var s = 1; s <= 13; s++) {
+          first.push(g.image('assets/horses/c' + s + '/f00.webp', { x: -9999, y: -9999, width: 92, layer: g.ui }).then(function (fp) {
+            fp.visible = false;
+            self.finisherImgs.push(fp);
+          }));
+        }
+        await Promise.all(first);
+
+        this.layout();
+        this.sync();
+      } catch (e) {
+        // 素材缺失时仅用矢量呈现
+      }
+
+      // 第二批：赛道 156 帧动画后台并行续载（不阻塞大厅，帧到位前泳道只有号码牌）
+      var jobs = [];
+      for (var i = 0; i < 13; i++) {
+        (function (horse, ci) {
+          var hw = Math.round(self.geo.horseW);
+          horse.imgW = hw; // 记录帧图烘焙宽度，layout 时按新泳道高缩放
+          var frames = horse.frames;
+          for (var f = 0; f < 12; f++) {
+            (function (fi) {
+              jobs.push(g.image('assets/horses/c' + ci + '/f' + (fi < 10 ? '0' : '') + fi + '.webp', {
+                x: 0, y: 0, width: hw, layer: horse.imgSlot
+              }).then(function (sp) {
+                sp.visible = false;
+                frames[fi] = sp;
+              }));
+            })(f);
+          }
+        })(this.horses[i], i + 1);
+      }
+      Promise.all(jobs).then(function () { self.raceFramesReady = true; });
+    },
+
+    makeButton: function (label, w, h, opts, layer) {
+      var g = this.g;
+      var parent = layer || g.ui;
+      var sp = g.sprite(function (gg) {
+        gg.beginFill(0x000000, 0.3).drawRoundRect(-w / 2 + 1, -h / 2 + 3, w, h, h / 2).endFill();
+        gg.beginFill(opts.fill, 1).drawRoundRect(-w / 2, -h / 2, w, h, h / 2).endFill();
+        if (opts.stroke) {
+          gg.lineStyle(1.3, opts.stroke, 0.95).drawRoundRect(-w / 2, -h / 2, w, h, h / 2);
+          gg.lineStyle();
+        }
+      }, parent);
+      sp.label = g.text(label, {
+        x: 0, y: 0, size: opts.size || 16, color: opts.color || 0xffffff,
+        align: 'center', baseline: 'middle', bold: !!opts.bold, layer: sp
+      });
+      sp.__w = w;
+      sp.__h = h;
+      sp.touchChildren = false;
+      g.onTap(sp, function () {
+        g.sfx.play('click', { volume: 0.3, pitch: 1 });
+        opts.onTap();
+      });
+      return sp;
+    },
+
+    /* ---------- 交互 ---------- */
+
+    onRowTap: function (horseId) {
+      var s = this.app.state;
+      if (s.phase !== 'lobby') return;
+      s.pick = horseId;
+      this.syncRows();
+      this.syncBetBtn();
+    },
+
+    confirmBet: function () {
+      var s = this.app.state;
+      if (s.phase !== 'lobby' || !s.pick) return;
+      this.app.placeBet(s.pick, s.amount);
+    },
+
+    /* ---------- 同步 ---------- */
+
+    sync: function () {
+      var s = this.app.state;
+      this.refs.lobbyLayer.visible = s.phase === 'lobby';
+      this.refs.raceLayer.visible = s.phase === 'racing' || s.phase === 'result';
+      if (s.phase === 'lobby') {
+        this.syncRows();
+        this.syncAmounts();
+        this.syncBetBtn();
+      }
+      if (s.phase === 'racing') this.resetRaceView();
+      this.layout();
+    },
+
+    syncRows: function () {
+      var s = this.app.state;
+      var race = s.race;
+      for (var i = 0; i < 13; i++) {
+        var h = race ? race.horses[i] : null;
+        var r = this.rows[i];
+        r.name.text = h ? h.name : '--';
+        r.odds.text = h ? ('赔率 ' + h.odds.toFixed(1)) : '赔率 --';
+        r.selBox.visible = s.pick === i + 1;
+      }
+    },
+
+    syncAmounts: function () {
+      var amount = this.app.state.amount;
+      for (var i = 0; i < this.refs.amountBtns.length; i++) {
+        var btn = this.refs.amountBtns[i];
+        var on = btn.__amount === amount;
+        btn.label.color = on ? 0xffe1a0 : C.text;
+        btn.label.size = on ? 19 : 17;
+        btn.label.text = on ? (btn.__amount + ' ✓') : String(btn.__amount);
+      }
+      this.syncBetBtn();
+    },
+
+    syncBetBtn: function () {
+      var s = this.app.state;
+      var btn = this.refs.betBtn;
+      var horse = s.race && s.pick ? s.race.horses[s.pick - 1] : null;
+      if (horse) {
+        btn.label.text = '下注 ' + s.amount + ' 金币 → ' + horse.name;
+        btn.label.color = 0x241a08;
+        btn.alpha = 1;
+      } else {
+        btn.label.text = '选择一匹马';
+        btn.label.color = 0x776a4a;
+        btn.alpha = 0.85;
+      }
+    },
+
+    syncCoins: function () {
+      var coins = this.app.state.coins;
+      this.refs.coinsText.text = '金币 ' + (coins === null ? '--' : String(coins));
+    },
+
+    resetRaceView: function () {
+      this.lastLeader = -1;
+      for (var i = 0; i < 13; i++) {
+        var h = this.horses[i];
+        h.arrived = false;
+        h.rank.text = '';
+        h.ft = 0;
+        h.curFrame = -1;
+        // 隐藏全部帧，首帧由 update() 显示
+        for (var f = 0; f < h.frames.length; f++) {
+          if (h.frames[f]) h.frames[f].visible = false;
+        }
+        var geo = this.geo;
+        h.group.x = geo.startX;
+        h.group.y = geo.laneTop + i * geo.laneH + geo.laneH / 2;
+      }
+      this.refs.comment.text = '各就各位…';
+    },
+
+    /* ---------- 布局 ---------- */
+
+    layout: function () {
+      // 每次重读屏幕尺寸（旋转/视口变化由引擎 arrange() 触发），与掼蛋同款自适应模式
+      var sz = this.realSize(this.g);
+      this.W = sz.w;
+      this.H = sz.h;
+      this.landscape = this.W / this.H > 1.02;
+      var W = this.W, H = this.H;
+      var portrait = !this.landscape;
+      var sf = this.g.safe || { x: 0, y: 0, width: W, height: H };
+      // 引擎按安全区原点平移画面：安全区 x 可能为负（横屏/刘海机），布局以安全区矩形为准
+      var padL = sf.x, padT = sf.y;
+      var padR = W - sf.x - sf.width;
+      var padB = H - sf.y - sf.height;
+      this.padBottom = padB;
+      this.usableW = W - padL - padR;
+      this.cx = padL + this.usableW / 2;
+      this.computeGeometry();
+
+      // 重绘随尺寸变化的烘焙图形
+      this.redrawBg();
+      this.redrawBar();
+      for (var rw = 0; rw < 13; rw++) this.redrawRow(rw);
+      this.redrawSky();
+      this.redrawLanes();
+      for (var rp = 0; rp < 13; rp++) this.redrawPlate(rp);
+
+      // 顶栏
+      this.refs.title.x = padL + 34;
+      this.refs.title.y = padT + 22;
+      this.refs.coinsBadge.x = W - padR - 190;
+      this.refs.coinsBadge.y = padT + 39;
+      this.refs.lobbyBtn.x = W - padR - 76;
+      this.refs.lobbyBtn.y = padT + 39;
+
+      // lobby 行内静态马图随行高缩放
+      for (var ri = 0; ri < 13; ri++) {
+        var rimg = this.rows[ri];
+        if (rimg.img && rimg.imgH) rimg.img.scaleY = Math.max(40, this.rowH - 8) / rimg.imgH;
+      }
+
+      // lobby 布局（竖屏内容块整体垂直居中；13 行 + 金额区 + 下注按钮；矮屏自动压缩偏移）
+      if (portrait) {
+        var rowsSpan = 13 * (this.rowH + this.rowGap) - this.rowGap;
+        var blockH = rowsSpan + 50 + 24 + 30 + 52 + 12 + 62;
+        var top = Math.max(100, Math.min(200, (H - blockH) / 2 + 30));
+        this.refs.sub.x = this.cx;
+        this.refs.sub.y = top;
+        var y0 = top + 50;
+        for (var i = 0; i < 13; i++) {
+          var r = this.rows[i];
+          r.row.x = this.cx - 10;
+          r.row.y = y0 + i * (this.rowH + this.rowGap);
+          r.slot.x = -this.rowW / 2 + 118;
+          r.name.x = -this.rowW / 2 + 178;
+          r.odds.x = 100;
+        }
+        var aY = y0 + rowsSpan + 12;
+        this.refs.amountLabel.x = this.cx;
+        this.refs.amountLabel.y = aY;
+        var n = this.refs.amountBtns.length;
+        for (var a = 0; a < n; a++) {
+          this.refs.amountBtns[a].x = this.cx + (a - (n - 1) / 2) * 134;
+          this.refs.amountBtns[a].y = aY + 46;
+        }
+        this.refs.betBtn.x = this.cx;
+        this.refs.betBtn.y = Math.min(aY + 108, H - padB - 42);
+      } else {
+        this.refs.sub.x = W / 2;
+        this.refs.sub.y = 68; // 首行卡顶 = 86，说明文字在其上方避免压卡
+        // 两列：左 7 行右 6 行；行距随屏高收缩（矮屏 H≈590 也不溢出）
+        var gap = this.rowGap;
+        var ly0 = 86 + this.rowH / 2;
+        var colX = [this.cx - 250, this.cx + 250];
+        for (var j = 0; j < 13; j++) {
+          var rr = this.rows[j];
+          var col = j < 7 ? 0 : 1;
+          var rowIdx = j < 7 ? j : j - 7;
+          rr.row.x = colX[col];
+          rr.row.y = ly0 + rowIdx * gap;
+          rr.slot.x = -this.rowW / 2 + 118;
+          rr.name.x = -this.rowW / 2 + 168;
+          rr.odds.x = 92;
+        }
+        // 底部一行：注额标签 + 4 个金额按钮 + 下注按钮，互不重叠
+        var aY2 = Math.min(ly0 + 6 * gap + this.rowH / 2 + 8 + 42, H - padB - 32);
+        this.refs.amountLabel.x = this.cx - 450;
+        this.refs.amountLabel.y = aY2;
+        for (var b = 0; b < this.refs.amountBtns.length; b++) {
+          this.refs.amountBtns[b].x = this.cx - 310 + b * 130;
+          this.refs.amountBtns[b].y = aY2;
+        }
+        this.refs.betBtn.x = this.cx + 330;
+        this.refs.betBtn.y = aY2;
+      }
+
+      // race 布局
+      var geo = this.geo;
+      this.refs.sky.y = 0;
+      this.refs.comment.x = this.cx;
+      this.refs.comment.y = geo.commentY;
+      this.refs.standsSlot.x = W - 150;
+      this.refs.standsSlot.y = geo.skyY - 10;
+      this.refs.cloudSlot1.x = W * 0.22;
+      this.refs.cloudSlot1.y = geo.skyY - 46;
+      this.refs.cloudSlot2.x = W * 0.55;
+      this.refs.cloudSlot2.y = geo.skyY - 66;
+      this.refs.goalSlot.x = geo.endX + 26;
+      this.refs.goalSlot.y = Math.max(74, geo.laneTop - 40);
+      this.refs.gateSlot.x = geo.startX + 20;
+      this.refs.gateSlot.y = Math.max(74, geo.laneTop - 40);
+
+      for (var k = 0; k < 13; k++) {
+        var hh = this.horses[k];
+        hh.plate.y = -geo.horseW * 0.55;
+        hh.num.y = -geo.horseW * 0.55;
+        hh.rank.y = -geo.horseW * 0.55 - 26;
+        // 赛道帧图按加载时的马宽烘焙，旋转后按新泳道高缩放
+        if (hh.imgW) {
+          var sc = geo.horseW / hh.imgW;
+          hh.imgSlot.scaleX = sc;
+          hh.imgSlot.scaleY = sc;
+        }
+        if (this.app.state.phase !== 'racing') {
+          hh.group.x = geo.startX;
+          hh.group.y = geo.laneTop + k * geo.laneH + geo.laneH / 2;
+        }
+      }
+
+      this.refs.bg.x = 0;
+      this.refs.bg.y = 0;
+      this.layoutOverlay();
+    },
+
+    /* ---------- 每帧 ---------- */
+
+    update: function (dt) {
+      var s = this.app.state;
+      if ((s.phase === 'racing') && s.anim && this.geo) {
+        var geo = this.geo;
+        var leader = -1, bestP = -1;
+        var arriveCount = 0;
+        for (var i = 0; i < 13; i++) {
+          var ah = s.anim.horses[i]; // anim.horses[i] 与赛道第 i 行一一对应（按 id 查）
+          var horse = this.horses[ah.id - 1];
+          var p = this.app.pace(s.anim.t, ah.ft, ah.seed);
+          horse.group.x = geo.startX - p * (geo.startX - geo.endX);
+          horse.group.y = geo.laneTop + (ah.id - 1) * geo.laneH + geo.laneH / 2;
+          horse.group.rotation = Math.sin(s.anim.t * 9 + ah.seed) * 2.5;
+          // 帧图静态挂各马 imgSlot（随 group 移动/旋转）：12 帧奔跑循环，12fps（horse.ft 累加 dt）
+          var frames = horse.frames;
+          if (frames && frames.length) {
+            horse.ft += dt;
+            var idx = Math.floor(horse.ft * 12) % 12;
+            if (idx !== horse.curFrame) {
+              // 先隐藏上一帧，再显示新帧
+              if (horse.curFrame >= 0 && frames[horse.curFrame]) frames[horse.curFrame].visible = false;
+              if (frames[idx]) frames[idx].visible = true;
+              horse.curFrame = idx;
+            }
+          }
+          if (p > bestP) { bestP = p; leader = ah.id; }
+          if (p >= 1 && !horse.arrived) {
+            horse.arrived = true;
+            arriveCount++;
+            var place = s.result.ranking.indexOf(ah.id) + 1;
+            var marks = ['冠军', '亚军', '季军'];
+            horse.rank.text = place <= 3 ? marks[place - 1] : '第' + place + '名';
+          } else if (horse.arrived) {
+            arriveCount++;
+          }
+        }
+        if (s.anim.t > 0.8 && leader > 0 && leader !== this.lastLeader) {
+          this.lastLeader = leader;
+          var race = s.race;
+          var hname = race ? race.horses[leader - 1].name : '';
+          this.refs.comment.text = hname + ' 领先！';
+        }
+      }
+      if (this.toastNode && this.toastNode.visible && Date.now() > this.toastUntil) {
+        this.toastNode.visible = false;
+      }
+    },
+
+    /* ---------- 弹层与提示 ---------- */
+
+    showResult: function (result) {
+      var g = this.g, self = this;
+      this.clearOverlay();
+      var s = this.app.state;
+      var race = s.race;
+      var W = this.W, H = this.H;
+      var pw = Math.min(620, W - 60), ph = 430;
+      var panel = g.sprite(function (gg) {
+        gg.beginFill(0x000000, 0.5).drawRect(-W, -H, W * 2, H * 2).endFill();
+        gg.beginFill(0x081d14, 0.97).drawRoundRect(-pw / 2, -ph / 2, pw, ph, 20).endFill();
+        gg.lineStyle(2, C.gold, 0.8).drawRoundRect(-pw / 2, -ph / 2, pw, ph, 20);
+        gg.lineStyle();
+      }, g.ui);
+      var nodes = [panel];
+
+      var name = function (id) {
+        return race && race.horses[id - 1] ? race.horses[id - 1].name : ('#' + id);
+      };
+      var win = result.payout > 0;
+
+      var title = g.text('比赛结束', { x: 0, y: -ph / 2 + 44, size: 26, color: C.gold, align: 'center', bold: true, layer: panel });
+      // 前三名马图（常驻预载 sprite，显示在面板上方并置顶）
+      var offsets = [-150, 0, 150];
+      var widths = [92, 116, 92];
+      var labels = ['亚军', '冠军', '季军'];
+      var labColors = [C.dim, 0xffe1a0, C.dim];
+      if (this.finisherImgs) {
+        for (var f = 0; f < 3; f++) {
+          var rank = result.ranking[f];
+          var img = this.finisherImgs[rank - 1];
+          if (!img) continue;
+          img.x = W / 2 + offsets[f];
+          img.y = H / 2 - 86;
+          img.scaleX = widths[f] / 92;
+          img.scaleY = img.scaleX;
+          img.visible = true;
+          try { g.toFront(img); } catch (e) {}
+        }
+      }
+      // 名次标签（panel 相对，与马图 x 对齐）
+      for (var m = 0; m < 3; m++) {
+        nodes.push(g.text(labels[m] + '·' + name(result.ranking[m]), {
+          x: offsets[m], y: -22, size: m === 1 ? 17 : 15, color: labColors[m],
+          align: 'center', baseline: 'middle', bold: m === 1, layer: panel
+        }));
+      }
+      var mine = g.text(
+        win ? ('你押的 ' + result.horseName + ' 夺冠！' + result.payout + ' 金币落袋（+' + result.delta + '）')
+            : ('你押的 ' + result.horseName + ' 未能夺冠，-' + result.bet + ' 金币'),
+        { x: 0, y: 40, size: 20, color: win ? 0x7ee08a : 0xd9a0a0, align: 'center', bold: true, layer: panel }
+      );
+      var again = this.makeButton('再来一场', 240, 56, {
+        fill: 0xd9b45f, color: 0x241a08, size: 18, bold: true,
+        onTap: function () { self.app.nextRace(); }
+      }, panel);
+      again.y = ph / 2 - 62;
+      nodes.push(title, mine, again);
+      this.overlayNodes = nodes;
+      panel.x = W / 2;
+      panel.y = H / 2;
+    },
+
+    layoutOverlay: function () {
+      // overlay 以屏幕中心定位即可（panel 建于 g.ui，坐标为屏幕坐标）
+      if (this.overlayNodes.length && this.overlayNodes[0]) {
+        this.overlayNodes[0].x = this.W / 2;
+        this.overlayNodes[0].y = this.H / 2;
+      }
+    },
+
+    clearOverlay: function () {
+      for (var i = 0; i < this.overlayNodes.length; i++) {
+        try { this.g.remove(this.overlayNodes[i]); } catch (e) {}
+      }
+      this.overlayNodes = [];
+      // 隐藏结果弹层的前三名立绘
+      if (this.finisherImgs) {
+        for (var f = 0; f < this.finisherImgs.length; f++) this.finisherImgs[f].visible = false;
+      }
+    },
+
+    toast: function (msg) {
+      if (!this.toastNode) return;
+      this.toastNode.text = msg;
+      this.toastNode.visible = true;
+      this.toastNode.x = this.cx != null ? this.cx : this.W / 2;
+      this.toastNode.y = this.H - 90 - (this.padBottom || 0);
+      this.toastUntil = Date.now() + 2600;
+    }
+  };
+
+  SM.UI = UI;
+})(window);

@@ -1,0 +1,13 @@
+{
+  "name": "guangdong-mahjong",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "广东麻将 13 张（WebSocket 联机）",
+  "scripts": {
+    "start": "node server/index.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

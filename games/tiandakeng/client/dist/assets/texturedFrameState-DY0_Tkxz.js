@@ -1,0 +1,1 @@
+const n="egret.shared-frame2d/1",t=WeakMap.prototype.get,r=WeakMap.prototype.set,a=Reflect.apply,p=new WeakMap,s=new WeakMap;function o(e,c){a(r,s,[e,c])}function d(e){return a(t,s,[e])}function h(e){a(r,p,[e,e])}function i(e){return a(t,p,[e])}export{n as S,o as a,h as b,d as c,i as r};
