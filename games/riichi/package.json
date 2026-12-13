@@ -1,0 +1,13 @@
+{
+  "name": "riichi-mahjong",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "日本麻将（立直麻将，WebSocket 联机）",
+  "scripts": {
+    "start": "node server/index.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

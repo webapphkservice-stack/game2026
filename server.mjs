@@ -45,6 +45,7 @@ const XIANGQI_PORT = 13016;
 const DAFUWENG_PORT = 13017;
 const ZHUANGYUAN_PORT = 13018;
 const SHENGGUAN_PORT = 13019;
+const RIICHI_PORT = 13020;
 
 // 前缀路由：HTTP 与 WS 共用
 const PROXIES = [
@@ -53,6 +54,7 @@ const PROXIES = [
   { prefix: '/gdmj/', port: GDMJ_PORT },
   { prefix: '/ammj/', port: AMMJ_PORT },
   { prefix: '/tiandakeng/', port: TIANDAKENG_PORT },
+  { prefix: '/riichi/', port: RIICHI_PORT },
 ];
 
 const MIME = {
@@ -189,7 +191,7 @@ function requireAuth(req) {
 }
 
 // 游戏入口需要登录后才能访问
-const GAME_PREFIXES = ['/guandan/', '/tiandakeng/', '/majiang/', '/twmj/', '/gdmj/', '/ammj/', '/shengji/', '/paodekuai/', '/dezhou/', '/saima/', '/fruit/', '/xiangqi/', '/dafuweng/', '/zhuangyuan/', '/shengguan/', '/3a/'];
+const GAME_PREFIXES = ['/guandan/', '/tiandakeng/', '/majiang/', '/twmj/', '/gdmj/', '/ammj/', '/shengji/', '/paodekuai/', '/dezhou/', '/saima/', '/fruit/', '/xiangqi/', '/dafuweng/', '/zhuangyuan/', '/shengguan/', '/riichi/', '/3a/'];
 function isGamePath(urlPath) {
   return GAME_PREFIXES.some(p => urlPath === p.slice(0, -1) || urlPath.startsWith(p));
 }
@@ -518,6 +520,7 @@ startGame('xiangqi', process.execPath, ['index.mjs'], path.join(__dirname, 'game
 startGame('dafuweng', process.execPath, ['index.mjs'], path.join(__dirname, 'games', 'dafuweng', 'server'), { PORT: String(DAFUWENG_PORT), ...SETTLE_ENV });
 startGame('zhuangyuan', process.execPath, ['index.mjs'], path.join(__dirname, 'games', 'zhuangyuan', 'server'), { PORT: String(ZHUANGYUAN_PORT), ...SETTLE_ENV });
 startGame('shengguan', process.execPath, ['index.mjs'], path.join(__dirname, 'games', 'shengguan', 'server'), { PORT: String(SHENGGUAN_PORT), ...SETTLE_ENV });
+startGame('riichi', process.execPath, ['server/index.mjs'], path.join(__dirname, 'games', 'riichi'), { PORT: String(RIICHI_PORT), ...SETTLE_ENV });
 
 function shutdown() {
   for (const c of children) c.kill('SIGTERM');
@@ -532,6 +535,7 @@ server.listen(PORT, HOST, () => {
   console.log(`  填大坑   /tiandakeng/`);
   console.log(`  血战麻将 /majiang/`);
   console.log(`  台湾麻将 /twmj/`);
+  console.log(`  日本麻将 /riichi/`);
   console.log(`  广东麻将 /gdmj/`);
   console.log(`  美国麻将 /ammj/`);
   console.log(`  升级     /shengji/  （好友房 /shengji/ws）`);
