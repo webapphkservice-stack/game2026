@@ -77,7 +77,7 @@ function buildSnap(room, seatIdx) {
     turn: m.turn,
     hand: m.hands[seatIdx].slice(),
     counts,
-    lead: m.lead ? { player: m.lead.player, combo: m.lead.combo, cards: m.lead.cards } : null,
+    lead: m.lead ? { player: m.lead.player, combo: m.lead.combo, cards: m.lead.cards || [] } : null,
     plays: m.plays.slice(),
     firstLeadPending: m.firstLeadPending,
     finished: m.finished.slice(),
@@ -178,9 +178,7 @@ function applyPlay(room, seat, cards) {
   const m = room.match;
   const combo = R.classify(cards);
   m.firstLeadPending = false;
-  m.lead = m.lead
-    ? { player: seat, combo }
-    : { player: seat, combo, cards: cards.slice() };
+  m.lead = { player: seat, combo, cards: cards.slice() };
   const ids = {};
   for (const c of cards) ids[c.id] = 1;
   m.hands[seat] = m.hands[seat].filter(c => !ids[c.id]);
@@ -220,26 +218,25 @@ function applyPass(room, seat) {
 
 function trickOver(room, winner) {
   const m = room.match;
+  const winnerHasCards = m.hands[winner].length > 0;
+  const next = winnerHasCards ? winner : nextSeatWithCards(m, winner);
   m.lead = null;
   m.plays = [];
   m.passes = 0;
   m.needPass = 0;
-  m.turn = winner;
+  m.turn = next;
   m.gen++;
   broadcastSnap(room);
-  toastRoom(room, nameOf(room, winner) + ' 赢得这一墩，自由出牌');
+  toastRoom(room, winnerHasCards
+    ? nameOf(room, winner) + ' 赢得这一墩，自由出牌'
+    : nameOf(room, winner) + ' 已出完，' + nameOf(room, next) + ' 自由出牌');
   scheduleTurn(room);
 }
 
 function playerFinished(room, seat) {
   const m = room.match;
-  m.lead = null;
-  m.plays = [];
-  m.passes = 0;
-  m.needPass = 0;
   m.finished.push(seat);
   m.gen++;
-  broadcastSnap(room);
   toastRoom(room, nameOf(room, seat) + ' 第 ' + m.finished.length + ' 名出完！');
 
   let remain = 0, lastSeat = -1;
@@ -251,6 +248,7 @@ function playerFinished(room, seat) {
     endRound(room);
     return;
   }
+  // 保留当前牌墩：其他玩家仍需跟牌或过牌，出完者不再行动
   m.turn = nextSeatWithCards(m, seat);
   broadcastSnap(room);
   scheduleTurn(room);

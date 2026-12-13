@@ -102,6 +102,21 @@ function serveStatic(res, rootDir, urlPath) {
   });
 }
 
+// 子游戏静态资源白名单：只暴露入口页与前端目录，禁止 server/node_modules 等源码
+const GAME_STATIC_ALLOW = new Set(['.', 'index.html', 'src', 'vendor', 'assets', 'public']);
+function serveGameStatic(res, rootDir, urlPath) {
+  let relative;
+  try { relative = decodeURIComponent(urlPath); } catch { res.writeHead(400); res.end('400'); return; }
+  const normalized = path.normalize(relative || '.').replace(/^[/\\]+/, '');
+  const first = normalized === '.' ? '.' : normalized.split(/[/\\]/)[0].toLowerCase();
+  if (normalized.startsWith('..') || !GAME_STATIC_ALLOW.has(first)) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('404');
+    return;
+  }
+  serveStatic(res, rootDir, urlPath);
+}
+
 // ---------- HTTP 代理 ----------
 function proxyHttp(req, res, port) {
   const opts = {
@@ -345,77 +360,77 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(308, { Location: '/guandan/' }); res.end(); return;
   }
   if (urlPath.startsWith('/guandan/')) {
-    serveStatic(res, GUANDAN_DIR, urlPath.slice('/guandan/'.length));
+    serveGameStatic(res, GUANDAN_DIR, urlPath.slice('/guandan/'.length));
     return;
   }
   if (urlPath === '/shengji') {
     res.writeHead(308, { Location: '/shengji/' }); res.end(); return;
   }
   if (urlPath.startsWith('/shengji/')) {
-    serveStatic(res, SHENGJI_DIR, urlPath.slice('/shengji/'.length));
+    serveGameStatic(res, SHENGJI_DIR, urlPath.slice('/shengji/'.length));
     return;
   }
   if (urlPath === '/paodekuai') {
     res.writeHead(308, { Location: '/paodekuai/' }); res.end(); return;
   }
   if (urlPath.startsWith('/paodekuai/')) {
-    serveStatic(res, PAODEKUAI_DIR, urlPath.slice('/paodekuai/'.length));
+    serveGameStatic(res, PAODEKUAI_DIR, urlPath.slice('/paodekuai/'.length));
     return;
   }
   if (urlPath === '/dezhou') {
     res.writeHead(308, { Location: '/dezhou/' }); res.end(); return;
   }
   if (urlPath.startsWith('/dezhou/')) {
-    serveStatic(res, DEZHOU_DIR, urlPath.slice('/dezhou/'.length));
+    serveGameStatic(res, DEZHOU_DIR, urlPath.slice('/dezhou/'.length));
     return;
   }
   if (urlPath === '/saima') {
     res.writeHead(308, { Location: '/saima/' }); res.end(); return;
   }
   if (urlPath.startsWith('/saima/')) {
-    serveStatic(res, SAIMA_DIR, urlPath.slice('/saima/'.length));
+    serveGameStatic(res, SAIMA_DIR, urlPath.slice('/saima/'.length));
     return;
   }
   if (urlPath === '/fruit') {
     res.writeHead(308, { Location: '/fruit/' }); res.end(); return;
   }
   if (urlPath.startsWith('/fruit/')) {
-    serveStatic(res, FRUIT_DIR, urlPath.slice('/fruit/'.length));
+    serveGameStatic(res, FRUIT_DIR, urlPath.slice('/fruit/'.length));
     return;
   }
   if (urlPath === '/xiangqi') {
     res.writeHead(308, { Location: '/xiangqi/' }); res.end(); return;
   }
   if (urlPath.startsWith('/xiangqi/')) {
-    serveStatic(res, XIANGQI_DIR, urlPath.slice('/xiangqi/'.length));
+    serveGameStatic(res, XIANGQI_DIR, urlPath.slice('/xiangqi/'.length));
     return;
   }
   if (urlPath === '/dafuweng') {
     res.writeHead(308, { Location: '/dafuweng/' }); res.end(); return;
   }
   if (urlPath.startsWith('/dafuweng/')) {
-    serveStatic(res, DAFUWENG_DIR, urlPath.slice('/dafuweng/'.length));
+    serveGameStatic(res, DAFUWENG_DIR, urlPath.slice('/dafuweng/'.length));
     return;
   }
   if (urlPath === '/zhuangyuan') {
     res.writeHead(308, { Location: '/zhuangyuan/' }); res.end(); return;
   }
   if (urlPath.startsWith('/zhuangyuan/')) {
-    serveStatic(res, ZHUANGYUAN_DIR, urlPath.slice('/zhuangyuan/'.length));
+    serveGameStatic(res, ZHUANGYUAN_DIR, urlPath.slice('/zhuangyuan/'.length));
     return;
   }
   if (urlPath === '/shengguan') {
     res.writeHead(308, { Location: '/shengguan/' }); res.end(); return;
   }
   if (urlPath.startsWith('/shengguan/')) {
-    serveStatic(res, SHENGGUAN_DIR, urlPath.slice('/shengguan/'.length));
+    serveGameStatic(res, SHENGGUAN_DIR, urlPath.slice('/shengguan/'.length));
     return;
   }
   if (urlPath === '/3a') {
     res.writeHead(308, { Location: '/3a/' }); res.end(); return;
   }
   if (urlPath.startsWith('/3a/')) {
-    serveStatic(res, THREEA_DIR, urlPath.slice('/3a/'.length));
+    serveGameStatic(res, THREEA_DIR, urlPath.slice('/3a/'.length));
     return;
   }
 

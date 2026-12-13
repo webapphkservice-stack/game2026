@@ -207,7 +207,7 @@
         s.lead = { player: seat, combo: combo, cards: cards.slice() };
       } else {
         combo = R.classify(cards);
-        s.lead = { player: seat, combo: combo };
+        s.lead = { player: seat, combo: combo, cards: cards.slice() };
       }
       var ids = {}, i;
       for (i = 0; i < cards.length; i++) ids[cards[i].id] = 1;
@@ -269,23 +269,23 @@
 
     trickOver: function (winner) {
       var s = this.state;
+      var hasCards = s.hands[winner].length > 0;
+      var next = hasCards ? winner : this.nextSeatWithCards(winner);
       s.lead = null;
       s.plays = [];
       s.passes = 0;
       s.needPass = 0;
-      s.turn = winner;
+      s.turn = next;
       this.g.sfx.play('click', { volume: 0.14, pitch: 0.7 });
       PK.UI.sync();
-      PK.UI.toast(this.name(winner) + ' 赢得这一墩，自由出牌');
-      if (winner !== 0) this.scheduleAI();
+      PK.UI.toast(hasCards
+        ? this.name(winner) + ' 赢得这一墩，自由出牌'
+        : this.name(winner) + ' 已出完，' + this.name(next) + ' 自由出牌');
+      if (next !== 0) this.scheduleAI();
     },
 
     playerFinished: function (seat) {
       var s = this.state;
-      s.lead = null;
-      s.plays = [];
-      s.passes = 0;
-      s.needPass = 0;
       s.finished.push(seat);
       this.g.sfx.play('powerup', { volume: 0.3 });
       PK.UI.sync();
@@ -300,6 +300,7 @@
         this.endRound();
         return;
       }
+      // 保留当前牌墩：其他玩家仍需跟牌或过牌，出完者不再行动
       s.turn = this.nextSeatWithCards(seat);
       if (s.turn !== 0) this.scheduleAI();
       else PK.UI.sync();
@@ -726,7 +727,7 @@
       s.hands[i] = new Array(m.counts ? m.counts[i] : 0);
     }
     s.scores = m.scores || [0, 0, 0, 0];
-    s.lead = m.lead ? { player: m.lead.player, combo: m.lead.combo, cards: m.lead.cards.slice() } : null;
+    s.lead = m.lead ? { player: m.lead.player, combo: m.lead.combo, cards: (m.lead.cards || []).slice() } : null;
     s.plays = (m.plays || []).slice();
     s.firstLeadPending = !!m.firstLeadPending;
     s.finished = (m.finished || []).slice();
