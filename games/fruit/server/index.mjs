@@ -71,14 +71,32 @@ function payCell(cellIdx, bets) {
 }
 
 // 金币结算：照赛马/麻将约定上报网关（服务端可信来源）
-function settleCoins(entries) {
+async function settleCoins(entries) {
   if (!entries.length) return;
+  try {
+    await gatewayPost('/api/coins/settle', { game: 'fruit', entries });
+  } catch {}
+}
+
+function gatewayPost(path, payload) {
   const gateway = process.env.GATEWAY_URL || 'http://127.0.0.1:8080';
-  fetch(`${gateway}/api/coins/settle`, {
+  return fetch(`${gateway}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-internal-key': process.env.INTERNAL_KEY || '' },
-    body: JSON.stringify({ game: 'fruit', entries })
-  }).catch(() => {});
+    body: JSON.stringify(payload)
+  });
+}
+
+async function getBalance(user) {
+  if (!user) return Infinity; // 直连测试/未注入用户时不限制
+  try {
+    const r = await gatewayPost('/api/coins/balance', { user });
+    if (!r.ok) return null;
+    const data = await r.json();
+    return Number.isFinite(Number(data.coins)) ? Number(data.coins) : null;
+  } catch {
+    return null;
+  }
 }
 
 const server = http.createServer((req, res) => {
@@ -98,7 +116,10 @@ wss.on('connection', (ws, req) => {
 
   ws.send(JSON.stringify({ t: 'config', symbols: SYMBOLS, cells: CELLS.map(c => ({ type: c.type, sym: c.sym, mult: c.mult })) }));
 
-  ws.on('message', (raw) => {
+  ws._gamble = null; // { stake, win }：仅允许对上次 spin 的派奖连续比倍
+  ws._busy = false;
+
+  ws.on('message', async (raw) => {
     let m;
     try { m = JSON.parse(String(raw)); } catch { return; }
 
@@ -108,6 +129,14 @@ wss.on('connection', (ws, req) => {
     }
 
     if (m.t === 'spin') {
+      if (ws._busy) return;
+      ws._busy = true;
+      try {
+      const balance = await getBalance(ws._user);
+      if (balance === null) {
+        ws.send(JSON.stringify({ t: 'error', message: '余额校验失败，请稍后再试' }));
+        return;
+      }
       const bets = {};
       let betTotal = 0;
       for (const s of SYMBOLS) {
@@ -122,6 +151,10 @@ wss.on('connection', (ws, req) => {
       }
       if (betTotal <= 0 || betTotal > MAX_BET) {
         ws.send(JSON.stringify({ t: 'error', message: '请先押注（最多 792 金豆）' }));
+        return;
+      }
+      if (balance < betTotal) {
+        ws.send(JSON.stringify({ t: 'error', message: '金豆不足' }));
         return;
       }
 
@@ -146,27 +179,48 @@ wss.on('connection', (ws, req) => {
       const delta = payout - betTotal;
       const entries = [];
       if (ws._user && delta !== 0) entries.push({ user: ws._user, delta });
-      if (entries.length) settleCoins(entries);
+      if (entries.length) await settleCoins(entries);
 
+      ws._gamble = payout > 0 ? { stake: payout } : null;
       ws.send(JSON.stringify({ t: 'result', stop, lucky, wins, betTotal, payout, delta }));
+      } finally {
+        ws._busy = false;
+      }
       return;
     }
 
     if (m.t === 'gamble') {
+      if (ws._busy || !ws._gamble) {
+        ws.send(JSON.stringify({ t: 'error', message: '请先中奖后再比倍' }));
+        return;
+      }
       const pick = m.pick === 'small' || m.pick === 'big' ? m.pick : null;
       const stake = Math.floor(Number(m.stake));
       if (!pick) { ws.send(JSON.stringify({ t: 'error', message: '请选择大或小' })); return; }
-      if (!Number.isFinite(stake) || stake <= 0 || stake > 50000) {
-        ws.send(JSON.stringify({ t: 'error', message: '比倍金豆无效' }));
+      if (!Number.isFinite(stake) || stake <= 0 || stake > 50000 || stake !== ws._gamble.stake) {
+        ws.send(JSON.stringify({ t: 'error', message: '比倍金豆必须等于本次奖金' }));
         return;
       }
+      ws._busy = true;
+      try {
+      // 奖金已经在 spin 时入账，连续比倍的本金就是上一轮奖金，不能再要求余额覆盖一次
       const num = 1 + Math.floor(Math.random() * 13); // 1-13 等概率；小1-6 大8-13，7 通杀
       const win = num !== 7 && ((num <= 6) === (pick === 'small'));
       const delta = win ? stake : -stake;
       const entries = [];
       if (ws._user && delta !== 0) entries.push({ user: ws._user, delta });
-      if (entries.length) settleCoins(entries);
+      if (entries.length) await settleCoins(entries);
+      // 赢了可用翻倍后的奖金继续；输了或通杀后必须重新 spin
+      ws._gamble = win ? { stake: stake * 2 } : null;
       ws.send(JSON.stringify({ t: 'gamble', num, pick, win, stake, delta }));
+      } finally {
+        ws._busy = false;
+      }
+      return;
+    }
+
+    if (m.t === 'collect') {
+      ws._gamble = null;
       return;
     }
   });

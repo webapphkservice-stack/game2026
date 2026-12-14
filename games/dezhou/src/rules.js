@@ -247,14 +247,17 @@
     if (liveCount(st) <= 1) {
       done = true; // 只剩一人，本轮与整局直接结束
       st.toAct = -1;
-    } else if (canActCount(st) <= 1) {
-      // 其余全 all-in：该玩家若已补齐 currentBet 即结束
-      var me = st.players[idx];
-      if (me.roundCommitted >= st.currentBet || me.allIn || me.folded) {
+    } else if (canActCount(st) === 1) {
+      // 只剩一名未 all-in 的玩家时，必须检查该玩家（而不是刚行动的人）是否还需补齐。
+      var only = null;
+      for (var qr = 0; qr < st.players.length; qr++) {
+        if (!st.players[qr].folded && !st.players[qr].allIn) { only = st.players[qr]; break; }
+      }
+      if (only && only.roundCommitted < st.currentBet) {
+        st.toAct = only.seat; // 允许跟注、弃牌或（筹码足够时）加注
+      } else {
         done = true;
         st.toAct = -1;
-      } else {
-        st.toAct = idx; // 只剩自己需补齐 → 其实等同于 call 后结束，这里允许 call
       }
     } else {
       // 找下一个未行动或需响应加注的玩家

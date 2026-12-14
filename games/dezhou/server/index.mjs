@@ -152,9 +152,9 @@ function startHand(room) {
     }
     p.ev = null;
   }
-  R.newHand(st);
-  // 发牌后记录筹码基线：重新买入（补到 START_CHIPS）发生在 newHand 之前，不会计入本手盈亏
+  // 基线必须在 newHand 下盲注之前记录；否则盲注会被算进赢家盈利，导致盈亏不守恒
   st.baseline = st.players.map(p => p.chips);
+  R.newHand(st);
   broadcastSnap(room);
   scheduleAfterDeal(room);
 }

@@ -81,7 +81,9 @@
       s.result = null;
       s.anim = null;
       s.pendingRace = null;
-      s.phase = 'lobby';
+      s.raceId = m.raceId || s.raceId || null;
+      s.raceLocked = !!m.locked;
+      s.phase = m.locked ? 'racing' : 'lobby';
       SM.UI.clearOverlay();
       SM.UI.sync();
     },
@@ -121,13 +123,14 @@
       if (s.phase !== 'lobby' || !this.wsOpen) return;
       s.pick = horseId;
       s.amount = amount;
-      this.send({ t: 'bet', horseId: horseId, amount: amount });
+      this.send({ t: 'bet', raceId: s.raceId, horseId: horseId, amount: amount });
     },
 
     nextRace: function () {
       var s = this.state;
-      if (s.pendingRace) this.applyRace(s.pendingRace);
-      else SM.UI.toast('等待下一场…');
+      if (!this.wsOpen) { SM.UI.toast('连接中，请稍候'); return; }
+      // 由服务端确认开启新场次，避免本地提前进入可下注状态
+      this.send({ t: 'nextRace' });
     },
 
     update: function (dt) {

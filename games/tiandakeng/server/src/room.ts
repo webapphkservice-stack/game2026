@@ -173,7 +173,7 @@ export class Room {
   removePlayer(seat: number): void {
     const player = this.seats[seat];
     if (!player) return;
-    if (this.state === 'playing') {
+    if (this.state === 'playing' && this.phase !== 'showdown' && this.phase !== 'handover') {
       const handSeat = this.handSeats.find((entry) => entry.player.id === player.id);
       if (handSeat && !handSeat.folded) {
         handSeat.folded = true;
@@ -546,7 +546,9 @@ export class Room {
       const diff = Math.max(0, this.currentBet - handSeat.betRound);
       const minTarget = Math.min(this.currentBet + this.unit, handSeat.betRound + chips);
       const maxTarget = Math.min(this.currentBet + this.unit * 5, handSeat.betRound + chips);
-      let target = Math.round((amount ?? minTarget) / this.unit) * this.unit;
+      const requested = amount === undefined ? minTarget : Number(amount);
+      if (!Number.isFinite(requested)) return { ok: false, error: '加注金额无效' };
+      let target = Math.round(requested / this.unit) * this.unit;
       if (target <= this.currentBet) target = minTarget;
       target = Math.max(minTarget, Math.min(maxTarget, target));
       if (target <= this.currentBet) return { ok: false, error: '筹码不够加注' };

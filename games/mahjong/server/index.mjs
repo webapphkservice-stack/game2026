@@ -89,6 +89,8 @@ class Room {
     if (this.state !== 'waiting') return '游戏已开始，无法加入';
     if (this.players.length >= 4) return '房间已满';
     const np = makeSeat(name, false);
+    np.ws = ws;
+    np.online = true;
     np.username = ws._user || null;
     this.players.push(np);
     ws._seat = this.players.length - 1;
@@ -231,17 +233,18 @@ export class Game {
       this.exchange = null;
       this.phase = 'playing';
       this.broadcastSnap();
-      this.drawAndAct(this.dealer);
+      // 庄家换三张后仍持有 14 张，只检查自摸/杠等选项，不能再摸一张
+      this.drawAndAct(this.dealer, false, true);
     }
   }
 
   // 从墙摸牌并进入该玩家的回合决策
-  drawAndAct(seat) {
+  drawAndAct(seat, fromEnd = false, noDraw = false) {
     if (this.over) return;
-    if (this.wall.length === 0) return this.liuJu();
+    if (!noDraw && this.wall.length === 0) return this.liuJu();
     this.turn = seat;
     const s = this.seats[seat];
-    s.hand.push(this.wall.pop());
+    if (!noDraw) s.hand.push(fromEnd ? this.wall.shift() : this.wall.pop());
     s.hand = sortTiles(s.hand);
     const opts = this.turnOptions(seat);
     if (opts.hu || opts.angang.length || opts.bugang.length) {
@@ -352,9 +355,17 @@ export class Game {
 
   applyTurnAction(seat, act) {
     const s = this.seats[seat];
-    if (act.a === 'hu') return this.onHu(seat, null);
+    const pend = this.pending;
+    if (this.over || !act || typeof act !== 'object' || !pend || pend.phase !== 'turn' || pend.seat !== seat) return false;
+    const opts = pend.opts || { hu: false, angang: [], bugang: [] };
+    const t = typeof act.tile === 'string' ? act.tile : '';
+    if (act.a === 'hu') {
+      if (!opts.hu) return false;
+      return this.onHu(seat, null);
+    }
     if (act.a === 'angang') {
-      const t = act.tile;
+      if (!opts.angang.includes(t) || s.hand.filter(x => x === t).length !== 4) return false;
+      this.pending = null;
       const removed = [];
       for (let k = s.hand.length - 1; k >= 0 && removed.length < 4; k--) {
         if (s.hand[k] === t) { removed.push(...s.hand.splice(k, 1)); }
@@ -366,10 +377,11 @@ export class Game {
       return this.drawFromEnd(seat);
     }
     if (act.a === 'bugang') {
-      const t = act.tile;
-      s.hand.splice(s.hand.indexOf(t), 1);
       const m = s.melds.find(m => m.type === 'peng' && m.tile === t);
-      if (m) m.type = 'gang';
+      if (!opts.bugang.includes(t) || !m || !s.hand.includes(t)) return false;
+      this.pending = null;
+      s.hand.splice(s.hand.indexOf(t), 1);
+      m.type = 'gang';
       this.addLog(`${s.name} 补杠 ${tileName(t)}（每家1分）`);
       this.payGang(seat, 1);
       this.sfx = 'gang';
@@ -388,11 +400,8 @@ export class Game {
     this.broadcastSnap();
     this.after(0.6, () => {
       if (this.wall.length === 0) return this.liuJu();
-      const t = this.wall.shift(); // 杠后从墙尾补牌
-      const s = this.seats[seat];
-      s.hand.push(t);
-      s.hand = sortTiles(s.hand);
-      this.drawAndAct(seat);
+      // 杠后从墙尾补牌；只由 drawAndAct 摸一次，避免双重补牌
+      this.drawAndAct(seat, true);
     });
   }
 
@@ -693,9 +702,10 @@ wss.on('connection', (ws, req) => {
     if (!loc) return;
     const { room, seat } = loc;
     const p = room.players[seat];
+    seatOf.delete(ws);
+    if (!p) return;
     p.ws = null;
     p.online = false;
-    seatOf.delete(ws);
     room.broadcastRoom();
     if (room.state === 'waiting') {
       // 等待中的离线真人 5 秒后移出

@@ -74,6 +74,8 @@ class Room {
     if (this.state !== 'waiting') return '游戏已开始，无法加入';
     if (this.players.length >= 4) return '房间已满';
     const np = makeSeat(name, false);
+    np.ws = ws;
+    np.online = true;
     np.username = ws._user || null;
     this.players.push(np);
     ws._seat = this.players.length - 1;
@@ -353,24 +355,35 @@ export class Game {
 
   applyTurnAction(seat, act) {
     const s = this.seats[seat];
-    if (act.a === 'hu') return this.onHu(seat, null);
+    const pend = this.pending;
+    if (this.over || !act || typeof act !== 'object' || !pend || pend.phase !== 'turn' || pend.seat !== seat) return false;
+    const opts = pend.opts || { hu: false, angang: [], bugang: [] };
+    const t = typeof act.tile === 'string' ? act.tile : '';
+    if (act.a === 'hu') {
+      if (!opts.hu) return false;
+      return this.onHu(seat, null);
+    }
     if (act.a === 'angang') {
-      const t = act.tile;
+      if (!opts.angang.includes(t) || s.hand.filter(x => x === t).length !== 4) return false;
+      this.pending = null;
       const removed = [];
       for (let k = s.hand.length - 1; k >= 0 && removed.length < 4; k--) {
         if (s.hand[k] === t) { removed.push(...s.hand.splice(k, 1)); }
       }
-      s.melds.push({ type: 'kong', tile: t, tiles: removed, an: true });
+      s.melds.push({ type: 'kong', tile: t, tiles: removed, an: true, concealed: true });
       this.addLog(`${s.name} 暗杠 ${tileName(t)}（每家2分）`);
       this.payGang(seat, 2);
       this.sfx = 'gang';
       return this.drawFromEnd(seat);
     }
     if (act.a === 'bugang') {
-      const t = act.tile;
-      s.hand.splice(s.hand.indexOf(t), 1);
       const m = s.melds.find(m => m.type === 'pung' && m.tile === t);
-      if (m) { m.type = 'kong'; m.tiles.push(t); }
+      if (!opts.bugang.includes(t) || !m || !s.hand.includes(t)) return false;
+      this.pending = null;
+      s.hand.splice(s.hand.indexOf(t), 1);
+      m.type = 'kong';
+      m.concealed = false;
+      m.tiles.push(t);
       this.addLog(`${s.name} 补杠 ${tileName(t)}（每家1分）`);
       this.payGang(seat, 1);
       this.sfx = 'gang';
@@ -499,7 +512,7 @@ export class Game {
     const tiles = [];
     for (let k = 0; k < take; k++) tiles.push(s.hand.splice(s.hand.indexOf(tile), 1)[0]);
     tiles.push(tile); // 叫进的牌
-    s.melds.push({ type: kind, tile, tiles, an: false });
+    s.melds.push({ type: kind, tile, tiles, an: false, concealed: false });
     if (kind === 'gang') {
       this.addLog(`${s.name} 明杠 ${this.seats[from].name} 打的 ${tileName(tile)}（每家1分）`);
       this.payGang(seat, 1);
@@ -678,9 +691,10 @@ wss.on('connection', (ws, req) => {
     if (!loc) return;
     const { room, seat } = loc;
     const p = room.players[seat];
+    seatOf.delete(ws);
+    if (!p) return;
     p.ws = null;
     p.online = false;
-    seatOf.delete(ws);
     room.broadcastRoom();
     if (room.state === 'waiting') {
       // 等待中的离线真人 5 秒后移出

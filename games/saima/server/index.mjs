@@ -93,9 +93,11 @@ wss.on('connection', (ws, req) => {
     ws._user = null;
   }
   ws._race = makeRace();
-  ws._betDone = false;
+  ws._raceId = 1;
+  ws._betRaceId = null;
+  ws._raceReady = true;
 
-  ws.send(JSON.stringify({ t: 'race', horses: ws._race.horses }));
+  ws.send(JSON.stringify({ t: 'race', raceId: ws._raceId, horses: ws._race.horses }));
 
   ws.on('message', (raw) => {
     let m;
@@ -105,14 +107,18 @@ wss.on('connection', (ws, req) => {
       return;
     }
     if (m.t === 'bet') {
-      if (ws._betDone) { ws.send(JSON.stringify({ t: 'error', message: '本场已下注' })); return; }
+      // 以 raceId 幂等：同一场的重复/连发下注全部拒绝，直到客户端明确进入下一场
+      if (!ws._raceReady || ws._betRaceId === ws._raceId || (m.raceId != null && Number(m.raceId) !== ws._raceId)) {
+        ws.send(JSON.stringify({ t: 'error', message: '本场已下注，请等待下一场' }));
+        return;
+      }
       const amount = Number(m.amount);
       const horseId = Number(m.horseId);
       if (!AMOUNTS.includes(amount)) { ws.send(JSON.stringify({ t: 'error', message: '下注金额无效' })); return; }
       const horse = ws._race.horses.find(h => h.id === horseId);
       if (!horse) { ws.send(JSON.stringify({ t: 'error', message: '请选择一匹马' })); return; }
 
-      ws._betDone = true;
+      ws._betRaceId = ws._raceId;
       const bet = amount;
       const ranking = simulate(ws._race);
       const win = ranking[0] === horseId;
@@ -125,6 +131,7 @@ wss.on('connection', (ws, req) => {
 
       ws.send(JSON.stringify({
         t: 'result',
+        raceId: ws._raceId,
         ranking,
         horseId,
         horseName: horse.name,
@@ -134,10 +141,15 @@ wss.on('connection', (ws, req) => {
         delta,
       }));
 
-      // 立即备好下一场（客户端动画结束后使用）
+      // 先备好下一场；等客户端动画结束明确请求后再下发，期间禁止任何新下注
       ws._race = makeRace();
-      ws._betDone = false;
-      ws.send(JSON.stringify({ t: 'race', horses: ws._race.horses }));
+      ws._raceId++;
+      ws._raceReady = false;
+      return;
+    }
+    if (m.t === 'nextRace') {
+      ws._raceReady = true;
+      ws.send(JSON.stringify({ t: 'race', raceId: ws._raceId, horses: ws._race.horses }));
       return;
     }
   });

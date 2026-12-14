@@ -281,6 +281,17 @@ async function handleApi(req, res, urlPath) {
     return json(res, 200, { ok: true, list });
   }
 
+  if (urlPath === '/api/coins/balance') {
+    // 内部接口：子游戏在扣款型操作前校验余额
+    if (!INTERNAL_KEY || req.headers['x-internal-key'] !== INTERNAL_KEY) {
+      return json(res, 403, { ok: false, msg: 'forbidden' });
+    }
+    const username = String(body.user || '');
+    const u = db.users.find(x => x.username === username);
+    if (!u) return json(res, 404, { ok: false, msg: 'user not found' });
+    return json(res, 200, { ok: true, coins: u.coins ?? 1000 });
+  }
+
   if (urlPath === '/api/coins/settle') {
     // 内部接口：仅子游戏进程调用（共享密钥校验）
     if (!INTERNAL_KEY || req.headers['x-internal-key'] !== INTERNAL_KEY) {
@@ -288,14 +299,17 @@ async function handleApi(req, res, urlPath) {
       return json(res, 403, { ok: false, msg: 'forbidden' });
     }
     const entries = Array.isArray(body.entries) ? body.entries : [];
-    // 串行化写入，避免并发覆盖；直接更新内存 db，保证 me/leaderboard 立即生效
+    // 串行化写入；每个任务重读最新用户数据，避免并发结算互相覆盖。
     settleQueue = settleQueue.then(async () => {
+      // 每个结算任务都重新读取最新用户数据；不能复用 handleApi 入口的旧快照，
+      // 否则并发请求会各自覆盖先完成的金币变更。
+      const freshDb = await loadUsers();
       for (const e of entries) {
-        const u = db.users.find(x => x.username === e.user);
+        const u = freshDb.users.find(x => x.username === e.user);
         if (u) u.coins = Math.max(0, (u.coins ?? 1000) + (Number(e.delta) || 0));
         else console.error('[settle] user not found:', e.user);
       }
-      await saveUsers(db);
+      await saveUsers(freshDb);
       console.error('[settle] applied:', JSON.stringify(entries).slice(0, 160));
     }).catch(err => { console.error('[settle] failed:', err && err.message); });
     await settleQueue;

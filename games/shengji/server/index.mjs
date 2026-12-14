@@ -141,6 +141,7 @@ function startRound(room) {
   const m = room.match;
   m.gen++;
   m.round++;
+  m.dealerTeam = m.dealer % 2;
   m.level = m.levels[m.dealerTeam];
   m.hands = [[], [], [], []];
   const deck = R.shuffle(R.createDeck(), Math.random);
@@ -170,8 +171,8 @@ function scheduleDeclare(room) {
   if (!m || m.phase !== 'declare') return;
   const seat = m.declareTurn;
   const s = room.seats[seat];
-  if (seat === 0 && !s.isBot && s.online && !s.trustee) {
-    // 等待人类玩家亮主，超时自动不亮
+  if (!s.isBot && s.online && !s.trustee) {
+    // 等待当前座位的人类玩家亮主，超时自动不亮
     after(room, declareIdle(), () => {
       if (!room.match || room.match.phase !== 'declare' || room.match.declareTurn !== seat) return;
       doPassDeclare(room, seat);
@@ -189,6 +190,8 @@ function scheduleDeclare(room) {
 function doDeclare(room, seat, suit) {
   const m = room.match;
   m.dealer = seat;
+  m.dealerTeam = seat % 2;
+  m.level = m.levels[m.dealerTeam];
   m.trumpSuit = suit;
   m.phase = 'bury';
   for (let i = 0; i < 4; i++) R.sortHand(m.hands[i], m.level, suit);
@@ -206,6 +209,7 @@ function doPassDeclare(room, seat) {
   m.declarePassCount++;
   if (m.declarePassCount >= 4) {
     m.dealer = m.round > 1 ? m.dealer : 0;
+    m.dealerTeam = m.dealer % 2;
     m.trumpSuit = '';
     m.phase = 'bury';
     m.hands[m.dealer] = m.hands[m.dealer].concat(m.bottom);
@@ -228,11 +232,11 @@ function scheduleBury(room) {
   if (!m || m.phase !== 'bury' || m.buried) return;
   const seat = m.dealer;
   const s = room.seats[seat];
-  if (seat === 0 && !s.isBot && s.online && !s.trustee) {
+  if (!s.isBot && s.online && !s.trustee) {
     after(room, buryIdle(), () => {
       if (!room.match || room.match.phase !== 'bury' || room.match.buried) return;
-      const cards = SJ.AI.chooseBury(room.match.hands[0], room.match.level, room.match.trumpSuit);
-      applyBury(room, 0, cards);
+      const cards = SJ.AI.chooseBury(room.match.hands[seat], room.match.level, room.match.trumpSuit);
+      applyBury(room, seat, cards);
     });
     return;
   }
@@ -357,10 +361,13 @@ function endRound(room) {
     m.levels[defTeam] = after2;
     m.dealerTeam = defTeam;
     lines.push('防守方得 ' + defPoints + ' 分，' + (defTeam === 0 ? '我方' : '对方') + '接过庄家，升到 ' + lvlText(after2) + ' 级。');
+    // 新庄家必须属于接过庄家的队伍；最后一墩赢家不在该队时，由其同伴坐庄。
     const lt = m.lastTrickWinner || 0;
-    newDealer = (lt % 2 === m.dealerTeam) ? lt : (lt + 2) % 4;
+    newDealer = (lt % 2 === defTeam) ? lt : (lt + 2) % 4;
+    if (newDealer % 2 !== defTeam) newDealer = defTeam;
   }
   m.dealer = newDealer;
+  m.dealerTeam = m.dealer % 2;
   m.result = { defPoints, gain: gain.gain, dealerKeeps: gain.dealerKeeps, matchWin: mw, lines };
   // 本局结束：庄家方保级/升级成功则庄家方胜，防守方上台（>=80 分换庄）则防守方胜；胜方真人 +2、负方真人 -2
   const coinWinTeam = gain.dealerKeeps ? m.dealerTeam : defTeam;

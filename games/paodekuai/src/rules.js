@@ -188,13 +188,16 @@
   // 跑得快无花色限制：同型同张数且更大即可；压不过不允许（应过牌）
   function followCheck(hand, cards, best) {
     var n = best.combo.len;
-    if (cards.length !== n) return { ok: false, msg: '需出 ' + n + ' 张牌' };
     var i;
     for (i = 0; i < cards.length; i++) {
       if (hand.indexOf(cards[i]) < 0) return { ok: false, msg: '牌不在手中' };
     }
     var combo = classify(cards);
     if (!combo) return { ok: false, msg: '不是合法牌型' };
+    // 炸弹可以用四张压任意非炸弹牌型，不受原牌型张数限制
+    if (combo.type !== 'bomb' && cards.length !== n) {
+      return { ok: false, msg: '需出 ' + n + ' 张牌' };
+    }
     if (!beats(combo, best.combo)) return { ok: false, msg: '压不过，请出更大的牌或过牌' };
     return { ok: true, combo: combo };
   }

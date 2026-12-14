@@ -214,6 +214,7 @@
       s.gamblePot = 0;
       s.gambleNum = null;
       s.gambleOutcome = null;
+      if (this.wsOpen) this.send({ t: 'collect' });
       FR.UI.clearOverlay();
       FR.UI.sync();
     },

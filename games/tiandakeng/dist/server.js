@@ -293,7 +293,7 @@ var Room = class {
   removePlayer(seat) {
     const player = this.seats[seat];
     if (!player) return;
-    if (this.state === "playing") {
+    if (this.state === "playing" && this.phase !== "showdown" && this.phase !== "handover") {
       const handSeat = this.handSeats.find((entry) => entry.player.id === player.id);
       if (handSeat && !handSeat.folded) {
         handSeat.folded = true;
@@ -629,7 +629,9 @@ var Room = class {
       const diff = Math.max(0, this.currentBet - handSeat.betRound);
       const minTarget = Math.min(this.currentBet + this.unit, handSeat.betRound + chips);
       const maxTarget = Math.min(this.currentBet + this.unit * 5, handSeat.betRound + chips);
-      let target = Math.round((amount ?? minTarget) / this.unit) * this.unit;
+      const requested = amount === void 0 ? minTarget : Number(amount);
+      if (!Number.isFinite(requested)) return { ok: false, error: "\u52A0\u6CE8\u91D1\u989D\u65E0\u6548" };
+      let target = Math.round(requested / this.unit) * this.unit;
       if (target <= this.currentBet) target = minTarget;
       target = Math.max(minTarget, Math.min(maxTarget, target));
       if (target <= this.currentBet) return { ok: false, error: "\u7B79\u7801\u4E0D\u591F\u52A0\u6CE8" };

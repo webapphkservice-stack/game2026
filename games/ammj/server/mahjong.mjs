@@ -168,15 +168,19 @@ export function matchLine(naturals, jokers, line) {
   return backtrack(0, jokers, flowersAvail);
 }
 
-// 胡牌判定：完整 14 张（手中 14 张 或 副露自然牌+手中）是否满足任一行
+// 胡牌判定：牌型卡固定 14 张。杠会补牌，因此每有一杠，
+// 实际持牌总数会多一张；校验时不能要求物理总数仍为 14。
 export function canAmericanWin(hand, melds = []) {
   const naturals = hand.filter(t => !isJoker(t));
   const jokers = hand.filter(t => isJoker(t)).length;
   const meldNaturals = melds.flatMap(m => m.tiles || []);
+  // 本实现每次杠（暗杠/补杠/明杠）从墙尾补一张；昆特不补牌。
+  // 因此只有杠会让和牌时的物理持牌总数比牌型卡多一张。
+  const extraTiles = melds.filter(m => m.type === 'kong').length;
   const results = [];
   for (const line of CARD) {
     if (line.concealed && melds.length > 0) continue;
-    if (naturals.length + meldNaturals.length + jokers !== 14) continue;
+    if (naturals.length + meldNaturals.length + jokers !== 14 + extraTiles) continue;
     if (matchLine([...naturals, ...meldNaturals], jokers, line)) {
       results.push({ line, score: line.score });
     }

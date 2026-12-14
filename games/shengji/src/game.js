@@ -128,6 +128,7 @@
       this.generation++;
       this.aiScheduled = false;
       s.round++;
+      s.dealerTeam = s.dealer % 2;
       s.level = s.levels[s.dealerTeam];
       s.hands = [[], [], [], []];
       var deck = R.shuffle(R.createDeck(), Math.random);
@@ -233,6 +234,8 @@
     doDeclare: function (seat, suit) {
       var s = this.state;
       s.dealer = seat;
+      s.dealerTeam = seat % 2;
+      s.level = s.levels[s.dealerTeam];
       s.trumpSuit = suit;
       s.declared = { seat: seat, suit: suit };
       s.phase = 'bury';
@@ -253,6 +256,7 @@
       if (s.declarePassCount >= 4) {
         // 全部不亮：首局 1 号位坐庄，之后原庄坐庄，本局无主
         s.dealer = s.round > 1 ? s.dealer : 0;
+        s.dealerTeam = s.dealer % 2;
         s.trumpSuit = '';
         s.declared = null;
         s.phase = 'bury';
@@ -473,8 +477,9 @@
       // 新庄家：换庄时由获得底牌分一方的庄位坐庄
       if (!gain.dealerKeeps) {
         var lt = s.lastTrickWinner || 0;
-        s.dealer = (lt % 2 === s.dealerTeam) ? lt : (lt + 2) % 4;
+        s.dealer = (lt % 2 === defTeam) ? lt : (lt + 2) % 4;
       }
+      s.dealerTeam = s.dealer % 2;
 
       s.result = { defPoints: defPoints, gain: gain.gain, dealerKeeps: gain.dealerKeeps, matchWin: matchWin };
 

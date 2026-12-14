@@ -286,7 +286,16 @@ function allCounts(hand, melds) {
   const c = toCounts(hand);
   for (const m of melds) {
     const t = idx(m.tile);
-    c[t] += m.type === 'kan' ? 4 : 3;
+    if (m.type === 'chi') {
+      // m.tile 是顺子起点，吃牌实际消耗三张不同的牌。
+      if (t % 9 <= 6 && Math.floor(t / 9) === Math.floor((t + 2) / 9)) {
+        c[t]++;
+        c[t + 1]++;
+        c[t + 2]++;
+      }
+    } else {
+      c[t] += m.type === 'kan' ? 4 : 3;
+    }
   }
   return c;
 }
