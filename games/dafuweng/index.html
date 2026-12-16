@@ -23,6 +23,17 @@
     font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
   }
   canvas { display: block; }
+  #scene3d {
+    position: fixed;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+    border-radius: 18px;
+  }
+  #scene3d canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+  #scene3d[hidden] { display: none; }
+  /* Egret 的 UI、按钮与弹窗必须位于 WebGL 场景之上，并保持透明背景。 */
+  body > canvas { position: fixed; inset: 0; z-index: 2; }
   #error {
     position: fixed;
     left: 16px;
@@ -53,15 +64,22 @@
     errBox.textContent = '游戏引擎没有加载，请刷新页面重试。';
     return;
   }
-  var PHONE = (window.matchMedia && matchMedia('(pointer: coarse)').matches && window.innerWidth <= 900) || /[?&]phone=1/.test(location.search);
+  var coarsePointer = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+  var PHONE = /[?&]phone=1/.test(location.search) ||
+    (coarsePointer && (window.innerWidth <= 900 || window.innerHeight <= 500));
   Egret.play({
-    width: 1280,
-    height: 800,
+    // 手机横屏使用较小的逻辑画布，避免 1280×800 整体缩小后文字和按钮难以点按。
+    width: PHONE ? 840 : 1280,
+    height: PHONE ? 420 : 800,
     portrait: PHONE ? { width: 540, height: 1080 } : { width: 720, height: 1440 },
     fit: 'fixedNarrow',
     background: 0x07121d,
+    // 允许独立的 DOM/WebGL 3D 场景位于游戏画布下方；UI 的背景节点负责深色底。
+    transparent: true,
     setup: function (game) {
       DFW.game = game;
+      // 引擎会再包一层定位 div；提升该容器才能盖住 DOM/WebGL 场景。
+      if (game.canvas && game.canvas.parentElement) game.canvas.parentElement.style.zIndex = '2';
       DFW.App.init(game);
     },
     update: function (dt) { DFW.App.update(dt); },

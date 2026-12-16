@@ -41,6 +41,31 @@
     return 0x4db6ac;
   }
 
+  // 按中英文显示宽度截断动态日志，避免长文本伸出面板。
+  function clipText(text, maxUnits) {
+    text = String(text == null ? '' : text);
+    var units = 0, out = '';
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      var w = ch.charCodeAt(0) > 255 ? 2 : 1;
+      if (units + w > maxUnits) return out + '…';
+      units += w;
+      out += ch;
+    }
+    return out;
+  }
+
+  function propertyWorth(players, cells, playerId) {
+    var p = players && players[playerId];
+    if (!p || !p.props) return 0;
+    var total = 0;
+    for (var i = 0; i < p.props.length; i++) {
+      var cell = cells[p.props[i]];
+      total += cell && cell.price ? cell.price : 0;
+    }
+    return total;
+  }
+
   function drawPips(gg, cx, cy, sz, n, color) {
     var sets = {
       1: [[0, 0]],
@@ -92,6 +117,14 @@
     menuBetChips: null,
     buyNodes: [],
     buyOpen: false,
+    buttons: [],
+    reduceMotion: false,
+    dicePop: 0,
+    lastDiceKey: '',
+    scene3d: null,
+    sceneLoading: null,
+    mode3d: false,
+    sceneFailed: false,
     refs: {},
     toastNode: null,
     toastBg: null,
@@ -111,6 +144,9 @@
       this.anims = [null, null, null];
       this.overlayNodes = [];
       this.buyNodes = [];
+      this.buttons = [];
+      this.lastDiceKey = '';
+      this.reduceMotion = !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
       this.refs = {};
 
       this.buildBackground();
@@ -120,6 +156,151 @@
       this.buildToast();
       this.layout();
       this.sync();
+      this.initViewMode();
+    },
+
+    initViewMode: function () {
+      var preference = null;
+      try { preference = root.localStorage.getItem('dfw-view'); } catch (e) {}
+      var forcedClassic = /[?&](classic|2d)=1/.test(root.location.search);
+      var forced3d = /[?&]3d=1/.test(root.location.search);
+      this.mode3d = !forcedClassic && (forced3d || preference !== '2d');
+      this.syncViewToggle();
+      if (this.mode3d) this.enable3d(true);
+    },
+
+    syncViewToggle: function () {
+      if (!this.refs.viewBtn) return;
+      this.refs.viewBtn.label.text = this.sceneLoading ? '3D 加载中' : this.mode3d ? '经典棋盘' : '3D 棋盘';
+    },
+
+    enable3d: function (silent) {
+      var self = this;
+      if (this.scene3d) {
+        this.mode3d = true;
+        this.applySceneVisibility();
+        this.syncViewToggle();
+        return;
+      }
+      if (this.sceneFailed) {
+        this.mode3d = false;
+        this.applySceneVisibility();
+        this.syncViewToggle();
+        if (!silent) this.toast('当前设备无法开启 3D，已使用经典棋盘');
+        return;
+      }
+      this.mode3d = true;
+      this.syncViewToggle();
+      if (this.sceneLoading) return;
+      this.sceneLoading = import('./scene3d.js').then(function (mod) {
+        if (!self.mode3d) return;
+        var host = document.getElementById('scene3d');
+        if (!host) {
+          host = document.createElement('div');
+          host.id = 'scene3d';
+          document.body.appendChild(host);
+        }
+        host.hidden = false;
+        self.scene3d = new mod.BoardScene3D(host, {
+          cells: self.cells,
+          mobile: !self.landscape || self.W < 900,
+          game: self.g,
+          onPick: function (index) { self.showCellDetail(index); },
+        });
+        self.bindScenePicking();
+        self.scene3d.sync(self.app.state, self);
+        self.positionScene();
+        self.applySceneVisibility();
+        self.syncViewToggle();
+      }).catch(function (error) {
+        self.sceneFailed = true;
+        self.sceneError = error && (error.stack || error.message) || String(error);
+        console.warn('3D 场景初始化失败', error);
+        self.mode3d = false;
+        self.applySceneVisibility();
+        self.syncViewToggle();
+        if (!silent || error) self.toast('3D 加载失败，已切换经典棋盘');
+      }).finally(function () {
+        self.sceneLoading = null;
+        self.syncViewToggle();
+      });
+    },
+
+    disable3d: function () {
+      this.mode3d = false;
+      if (this.scene3d) this.scene3d.dispose();
+      this.scene3d = null;
+      var host = document.getElementById('scene3d');
+      if (host) host.hidden = true;
+      this.applySceneVisibility();
+      this.syncViewToggle();
+    },
+
+    toggleView: function () {
+      if (this.mode3d) {
+        this.disable3d();
+        try { root.localStorage.setItem('dfw-view', '2d'); } catch (e) {}
+        this.toast('已切换为经典棋盘');
+      } else {
+        try { root.localStorage.setItem('dfw-view', '3d'); } catch (e) {}
+        this.enable3d(false);
+      }
+    },
+
+    applySceneVisibility: function () {
+      var on = !!this.mode3d && !!this.scene3d;
+      if (this.refs.boardBg) this.refs.boardBg.visible = !on;
+      if (this.refs.bg) this.refs.bg.visible = !on;
+      if (this.refs.turnGlow) this.refs.turnGlow.visible = !on;
+      if (this.refs.centerTitle) this.refs.centerTitle.visible = !on;
+      if (this.refs.centerSub) this.refs.centerSub.visible = !on;
+      if (this.refs.centerTip) this.refs.centerTip.visible = !on;
+      for (var i = 0; i < this.cellTexts.length; i++) {
+        this.cellTexts[i].visible = !on;
+        this.cellPrices[i].visible = !on;
+      }
+      for (var t = 0; t < this.tokens.length; t++) this.tokens[t].visible = !on;
+      if (this.refs.dice) this.refs.dice.visible = !on;
+      if (on) this.syncTokens();
+    },
+
+    bindScenePicking: function () {
+      if (this.scenePickBound || !this.g.canvas) return;
+      this.scenePickBound = true;
+      var self = this;
+      this.g.canvas.addEventListener('pointerup', function (event) {
+        if (!self.scene3d || !self.mode3d || self.buyOpen || self.overlayNodes.length) return;
+        var sr = self.scene3d.container.getBoundingClientRect();
+        if (event.clientX < sr.left || event.clientX > sr.right || event.clientY < sr.top || event.clientY > sr.bottom) return;
+        self.scene3d.pick({
+          clientX: event.clientX,
+          clientY: event.clientY,
+        });
+      }, { passive: true });
+    },
+
+    positionScene: function () {
+      if (!this.scene3d) return;
+      var pad = this.cs * 0.10;
+      var rect = {
+        x: this.boardCx - this.boardSize / 2 - pad,
+        y: this.boardCy - this.boardSize / 2 - pad,
+        w: this.boardSize + pad * 2,
+        h: this.boardSize + pad * 2,
+      };
+      this.sceneRect = rect;
+      this.scene3d.setRegion(rect);
+    },
+
+    showCellDetail: function (index) {
+      var cell = this.cells[index];
+      if (!cell) return;
+      var owner = this.app.state.owner && this.app.state.owner[index];
+      var ownerName = owner !== undefined && PNAMES[owner] ? PNAMES[owner] + ' · ' : '无主 · ';
+      var text = cell.t === 'prop'
+        ? cell.name + ' · ' + ownerName + '地价 ' + cell.price + ' · 租金 ' + cell.rent
+        : cell.name;
+      this.toast(text, cell.t === 'prop');
     },
 
     realSize: function (g) {
@@ -141,6 +322,7 @@
     buildBoard: function () {
       var g = this.g, self = this;
       this.refs.boardBg = g.sprite(function () {}, g.ui);
+      this.refs.turnGlow = g.sprite(function () {}, g.ui);
       this.refs.centerTitle = g.text('大 富 翁', {
         x: 0, y: 0, size: 40, color: C.gold, align: 'center', baseline: 'middle', bold: true
       });
@@ -180,6 +362,10 @@
       this.refs.coinsText = g.text('💰 --', {
         x: 0, y: 0, size: 15, color: C.goldSoft, align: 'center', baseline: 'middle', bold: true, layer: this.refs.coinsBadge
       });
+      this.refs.viewBtn = this.makeButton('3D 棋盘', 96, 36, {
+        fill: 0x173247, stroke: 0x4d7890, color: C.goldSoft, size: 13,
+        onTap: function () { self.toggleView(); }
+      });
       this.refs.lobbyBtn = this.makeButton('大厅', 82, 36, {
         fill: 0x1b2c3f, stroke: 0x3d556e, color: C.text, size: 15,
         onTap: function () { self.app.exit(); }
@@ -197,30 +383,40 @@
       for (var i = 0; i < 3; i++) {
         var bg = g.sprite(function () {}, g.ui);
         var nameText = g.text(PNAMES[i], {
-          x: 0, y: 0, size: 16, color: PCOLORS[i], align: 'center', baseline: 'middle', bold: true
+          x: 0, y: 0, size: 16, color: PCOLORS[i], align: 'left', baseline: 'middle', bold: true
         });
-        var cashText = g.text('金币 1500', {
-          x: 0, y: 0, size: 15, color: C.text, align: 'center', baseline: 'middle', bold: true
+        var cashText = g.text('金币 --', {
+          x: 0, y: 0, size: 15, color: C.text, align: 'right', baseline: 'middle', bold: true
         });
         var propsText = g.text('地产 0', {
-          x: 0, y: 0, size: 12, color: C.dim, align: 'center', baseline: 'middle'
+          x: 0, y: 0, size: 12, color: C.dim, align: 'left', baseline: 'middle'
         });
-        this.refs.rows.push({ bg: bg, name: nameText, cash: cashText, props: propsText });
+        var worthText = g.text('总资产 --', {
+          x: 0, y: 0, size: 11, color: C.dim, align: 'right', baseline: 'middle'
+        });
+        this.refs.rows.push({ bg: bg, name: nameText, cash: cashText, props: propsText, worth: worthText });
       }
 
-      this.refs.info = g.text('第 1 轮 · 押注 25 金币', {
-        x: 0, y: 0, size: 13, color: C.dim, align: 'center'
+      this.refs.info = g.text('第 1 轮 · 底注 25', {
+        x: 0, y: 0, size: 12, color: C.dim, align: 'center'
+      });
+      this.refs.statusBg = g.sprite(function () {}, g.ui);
+      this.refs.statusText = g.text('等待开始', {
+        x: 0, y: 0, size: 16, color: C.goldSoft, align: 'center', baseline: 'middle', bold: true
+      });
+      this.refs.statusHint = g.text('选择押注后开局', {
+        x: 0, y: 0, size: 11, color: C.dim, align: 'center', baseline: 'middle'
       });
       this.refs.rollBtn = this.makeButton('掷骰子', 200, 54, {
         fill: C.gold, color: 0x241a08, size: 19, bold: true,
         onTap: function () { self.app.roll(); }
       });
-      this.refs.restartBtn = this.makeButton('重开', 88, 44, {
-        fill: 0x1b2c3f, stroke: 0x3d556e, color: C.dim, size: 14,
+      this.refs.restartBtn = this.makeButton('重开', 88, 48, {
+        fill: 0x1b2c3f, stroke: 0x3d556e, color: C.text, size: 14,
         onTap: function () { self.app.backToMenu(); }
       });
-      this.refs.logTitle = g.text('动态', {
-        x: 0, y: 0, size: 13, color: C.gold, bold: true
+      this.refs.logTitle = g.text('最近动态', {
+        x: 0, y: 0, size: 12, color: C.gold, bold: true
       });
       this.refs.logLines = [];
       for (var k = 0; k < 4; k++) {
@@ -228,6 +424,18 @@
           x: 0, y: 0, size: 12, color: C.dim
         }));
       }
+      this.refs.deedTitle = g.text('我的地产', {
+        x: 0, y: 0, size: 12, color: C.gold, bold: true
+      });
+      this.refs.deedLines = [];
+      for (var d = 0; d < 4; d++) {
+        this.refs.deedLines.push(g.text('', {
+          x: 0, y: 0, size: 11, color: C.dim
+        }));
+      }
+      this.refs.ruleHint = g.text('经过起点 +200 · 地产按买入价计入总资产', {
+        x: 0, y: 0, size: 10, color: 0x6f879d, align: 'center', baseline: 'middle'
+      });
     },
 
     buildToast: function () {
@@ -251,13 +459,24 @@
         align: 'center', baseline: 'middle', bold: !!opts.bold, layer: sp
       });
       sp.touchChildren = false;
+      sp.__hover = false;
+      sp.__pressed = false;
       this.redrawButton(sp, true);
       g.onTap(sp, function () {
         if (sp.__enabled === false) return;
         g.sfx.play('click', { volume: 0.3, pitch: 1 });
         opts.onTap();
       });
+      this.buttons.push(sp);
       return sp;
+    },
+
+    setButtonSize: function (sp, w, h, size) {
+      if (!sp) return;
+      sp.__w = w;
+      sp.__h = h;
+      if (size) sp.label.size = size;
+      this.redrawButton(sp, sp.__enabled !== false);
     },
 
     redrawButton: function (sp, on) {
@@ -285,11 +504,15 @@
         x: 0, y: 0, size: 17, color: C.text, align: 'center', baseline: 'middle', bold: true, layer: chip
       });
       chip.touchChildren = false;
+      chip.__enabled = true;
+      chip.__hover = false;
+      chip.__pressed = false;
       g.onTap(chip, function () {
         g.sfx.play('click', { volume: 0.3, pitch: 1 });
         onTap();
       });
       this.redrawChip(chip, false);
+      this.buttons.push(chip);
       return chip;
     },
 
@@ -339,6 +562,7 @@
         this.cellPrices.push(price);
       }
       this.layout();
+      if (this.scene3d) this.scene3d.setBoardCells(cells);
     },
 
     cellData: function (idx) {
@@ -350,28 +574,30 @@
     computeGeo: function () {
       var W = this.W, H = this.H;
       var padT = this.padT, padB = this.padB;
+      this.compact = this.landscape && H < 650;
+      this.tiny = this.landscape && H < 480;
       if (!this.landscape) {
-        this.panelW = this.usableW - 24;
-        this.panelH = 284;
-        var panelBottom = H - padB - 14;
+        this.panelW = this.usableW - 20;
+        this.panelH = 226;
+        var panelBottom = H - padB - 10;
         var panelTop = panelBottom - this.panelH;
         this.panelCx = this.cx;
         this.panelCy = panelTop + this.panelH / 2;
-        var areaTop = padT + 90;
-        var areaBottom = panelTop - 14;
-        this.boardSize = Math.max(200, Math.min(this.usableW - 20, areaBottom - areaTop));
+        var areaTop = padT + 78;
+        var areaBottom = panelTop - 8;
+        this.boardSize = Math.max(140, Math.min(this.usableW - 12, areaBottom - areaTop));
         this.boardCx = this.cx;
         this.boardCy = areaTop + (areaBottom - areaTop) / 2;
       } else {
-        this.panelW = 360;
-        this.panelH = Math.max(280, H - padT - padB - 100);
-        this.panelCx = W - this.padR - 16 - this.panelW / 2;
-        this.panelCy = padT + 78 + this.panelH / 2;
-        var areaL = this.padL + 14;
-        var areaR = this.panelCx - this.panelW / 2 - 22;
-        var areaT = padT + 88;
-        var areaB = H - padB - 18;
-        this.boardSize = Math.max(220, Math.min(areaR - areaL, areaB - areaT));
+        this.panelW = this.compact ? (this.tiny ? 300 : 326) : 360;
+        this.panelH = Math.max(this.tiny ? 214 : 220, H - padT - padB - (this.compact ? 76 : 94));
+        this.panelCx = W - this.padR - 14 - this.panelW / 2;
+        this.panelCy = padT + (this.compact ? 64 : 78) + this.panelH / 2;
+        var areaL = this.padL + 12;
+        var areaR = this.panelCx - this.panelW / 2 - 18;
+        var areaT = padT + (this.compact ? 68 : 84);
+        var areaB = H - padB - 14;
+        this.boardSize = Math.max(160, Math.min(areaR - areaL, areaB - areaT));
         this.boardCx = (areaL + areaR) / 2;
         this.boardCy = (areaT + areaB) / 2;
       }
@@ -414,19 +640,30 @@
       this.padB = H - sf.y - sf.height;
       this.usableW = W - sf.x - this.padR;
       this.cx = sf.x + this.usableW / 2;
+      this.safeCy = this.padT + (H - this.padT - this.padB) / 2;
 
       this.finishAllAnims();
       this.computeGeo();
 
       this.redrawBg();
+      this.refs.bg.visible = !this.mode3d || !this.scene3d;
       this.redrawBar();
       this.redrawPanel();
       this.positionNodes();
-      this.redrawRows();
+      this.syncRows();
+      this.syncRoll();
+      this.syncLog();
       this.redrawBoard();
       this.redrawTokens();
       this.syncTokens();
       this.syncDice();
+      this.positionScene();
+      if (this.scene3d) {
+        this.scene3d.options.mobile = !this.landscape || W < 900;
+        this.scene3d.resize();
+        this.scene3d.sync(this.app.state, this);
+      }
+      this.applySceneVisibility();
       this.layoutOverlay();
       this.layoutBuy();
     },
@@ -443,14 +680,15 @@
       this.refs.centerSub.y = this.boardCy - cs * 0.52;
       this.refs.centerSub.size = Math.max(9, cs * 0.16);
       this.refs.centerTip.x = this.boardCx;
-      this.refs.centerTip.y = this.boardCy + cs * 2.05;
-      this.refs.centerTip.size = Math.max(10, cs * 0.15);
+      this.refs.centerTip.y = this.boardCy + cs * 1.88;
+      this.refs.centerTip.size = Math.max(9, cs * 0.14);
+      this.refs.centerTip.text = this.landscape ? '买地收租 · 让对手破产' : '买地收租';
 
       this.refs.dice.x = this.boardCx;
-      this.refs.dice.y = this.boardCy + cs * 0.78;
+      this.refs.dice.y = this.boardCy + cs * 0.72;
       this.refs.diceSum.x = this.boardCx;
-      this.refs.diceSum.y = this.boardCy + cs * 1.62;
-      this.refs.diceSum.size = Math.max(11, cs * 0.19);
+      this.refs.diceSum.y = this.boardCy + cs * 1.47;
+      this.refs.diceSum.size = Math.max(10, cs * 0.18);
 
       for (var i = 0; i < this.cellTexts.length; i++) {
         var p = this.cellPos(i);
@@ -469,101 +707,167 @@
       }
 
       // 顶栏
-      this.refs.title.x = this.padL + 32;
-      this.refs.title.y = this.padT + 26;
-      this.refs.coinsBadge.x = this.W - this.padR - 190;
-      this.refs.coinsBadge.y = this.padT + 39;
-      this.refs.lobbyBtn.x = this.W - this.padR - 76;
-      this.refs.lobbyBtn.y = this.padT + 39;
+      this.refs.title.x = this.padL + 30;
+      this.refs.title.y = this.padT + 24;
+      this.refs.title.size = this.landscape ? 24 : 22;
+      this.refs.lobbyBtn.x = this.W - this.padR - 68;
+      this.refs.lobbyBtn.y = this.padT + 38;
+      this.refs.viewBtn.x = this.refs.lobbyBtn.x - 100;
+      this.refs.viewBtn.y = this.padT + 38;
+      this.refs.coinsBadge.x = this.refs.viewBtn.x - 126;
+      this.refs.coinsBadge.y = this.padT + 38;
+      this.refs.coinsText.size = 14;
 
       // 面板
       this.refs.panelBg.x = this.panelCx;
       this.refs.panelBg.y = this.panelCy;
       var top = this.panelCy - this.panelH / 2;
       var left = this.panelCx - this.panelW / 2;
+      this.panelTop = top;
+
+      var sizeMode = !this.landscape ? 'portrait' : this.tiny ? 'tiny' : 'regular';
+      if (this.__buttonSizeMode !== sizeMode) {
+        var tiny = sizeMode === 'tiny';
+        this.setButtonSize(this.refs.rollBtn, tiny ? 184 : 200, tiny ? 44 : 54, tiny ? 16 : 19);
+        this.setButtonSize(this.refs.restartBtn, tiny ? 76 : 88, 48, tiny ? 13 : 14);
+        this.__buttonSizeMode = sizeMode;
+      }
 
       if (!this.landscape) {
         this.refs.heading.visible = false;
         this.refs.logTitle.visible = false;
+        this.refs.deedTitle.visible = false;
+        this.refs.statusHint.visible = false;
+        this.refs.ruleHint.visible = false;
+        this.showDeeds = false;
         this.rowW = (this.panelW - 20 - 16) / 3;
-        this.rowH = 66;
-        var rowsTop = top + 14;
+        this.rowH = 60;
+        var rowsTop = top + 10;
         for (var r = 0; r < 3; r++) {
           var rx = left + 10 + this.rowW / 2 + r * (this.rowW + 8);
           var ry = rowsTop + this.rowH / 2;
           var row = this.refs.rows[r];
           row.bg.x = rx;
           row.bg.y = ry;
-          row.name.x = rx - this.rowW * 0.26;
-          row.name.y = ry - 19;
-          row.name.size = 14;
-          row.cash.x = rx + this.rowW * 0.14;
-          row.cash.y = ry - 19;
-          row.cash.size = 14;
-          row.props.x = rx;
+          row.name.x = rx - this.rowW / 2 + 11;
+          row.name.y = ry - 17;
+          row.name.size = 12;
+          row.cash.x = rx + this.rowW / 2 - 10;
+          row.cash.y = ry - 17;
+          row.cash.size = 11;
+          row.props.x = rx - this.rowW / 2 + 11;
           row.props.y = ry + 13;
-          row.props.size = 11;
+          row.props.size = 10;
+          row.props.visible = true;
+          row.worth.visible = false;
         }
         this.refs.info.x = this.panelCx;
-        this.refs.info.y = rowsTop + 84;
-        this.refs.rollBtn.x = this.panelCx - 72;
-        this.refs.rollBtn.y = rowsTop + 136;
-        this.refs.restartBtn.x = this.panelCx + 132;
-        this.refs.restartBtn.y = rowsTop + 136;
+        this.refs.info.y = top + 75;
+        this.refs.info.size = 11;
+        this.statusW = this.panelW - 44;
+        this.statusH = 28;
+        this.statusX = this.panelCx;
+        this.statusY = top + 101;
+        this.refs.statusText.x = this.statusX;
+        this.refs.statusText.y = this.statusY;
+        this.refs.statusText.size = 14;
+        this.refs.rollBtn.x = this.panelCx - 62;
+        this.refs.rollBtn.y = top + 145;
+        this.refs.restartBtn.x = this.panelCx + 128;
+        this.refs.restartBtn.y = top + 145;
         for (var k = 0; k < this.refs.logLines.length; k++) {
           var line = this.refs.logLines[k];
-          line.visible = k < 2;
+          line.visible = k === 0;
           line.x = left + 18;
-          line.y = rowsTop + 190 + k * 20;
-          line.size = 11;
+          line.y = top + 185;
+          line.size = 10.5;
         }
       } else {
-        this.refs.heading.visible = true;
-        this.refs.logTitle.visible = true;
+        this.refs.heading.visible = !this.tiny;
+        this.refs.logTitle.visible = !this.tiny;
+        this.refs.statusHint.visible = !this.tiny;
         this.refs.heading.x = this.panelCx;
-        this.refs.heading.y = top + 30;
-        this.rowW = this.panelW - 36;
-        this.rowH = 64;
-        var rowsTop2 = top + 58;
+        this.refs.heading.y = top + 25;
+        this.rowW = this.panelW - 32;
+        this.rowH = this.tiny ? 42 : this.compact ? 54 : 62;
+        var rowsTop2 = top + (this.tiny ? 36 : this.compact ? 44 : 54);
         for (var r2 = 0; r2 < 3; r2++) {
           var cy = rowsTop2 + r2 * (this.rowH + 8) + this.rowH / 2;
           var row2 = this.refs.rows[r2];
           row2.bg.x = this.panelCx;
           row2.bg.y = cy;
-          row2.name.x = this.panelCx - this.rowW * 0.22;
-          row2.name.y = cy - 11;
-          row2.name.size = 16;
-          row2.cash.x = this.panelCx + this.rowW * 0.11;
-          row2.cash.y = cy - 11;
-          row2.cash.size = 15;
-          row2.props.x = this.panelCx - this.rowW * 0.22;
+          row2.name.x = left + 30;
+          row2.name.y = cy - (this.tiny ? 0 : 12);
+          row2.name.size = this.tiny ? 13 : 15;
+          row2.cash.x = left + this.rowW - 24;
+          row2.cash.y = cy - (this.tiny ? 0 : 12);
+          row2.cash.size = this.tiny ? 12 : 14;
+          row2.props.x = left + 30;
           row2.props.y = cy + 13;
-          row2.props.size = 12;
+          row2.props.size = 11.5;
+          row2.props.visible = !this.tiny;
+          row2.worth.x = left + this.rowW - 24;
+          row2.worth.y = cy + 13;
+          row2.worth.size = 11;
+          row2.worth.visible = !this.tiny && !this.compact;
         }
-        var infoY = rowsTop2 + 3 * (this.rowH + 8) + 16;
+        var rowsBottom = rowsTop2 + 3 * (this.rowH + 8) - 8;
+        var infoY = rowsBottom + (this.tiny ? 16 : 14);
         this.refs.info.x = this.panelCx;
         this.refs.info.y = infoY;
-        this.refs.rollBtn.x = this.panelCx - 52;
-        this.refs.rollBtn.y = infoY + 54;
-        this.refs.restartBtn.x = this.panelCx + 106;
-        this.refs.restartBtn.y = infoY + 54;
-        this.refs.logTitle.x = left + 26;
-        this.refs.logTitle.y = infoY + 108;
+        this.refs.info.size = 12;
+        this.statusW = this.panelW - 52;
+        this.statusH = this.tiny ? 28 : 32;
+        this.statusX = this.panelCx;
+        this.statusY = infoY + (this.tiny ? 29 : 31);
+        this.refs.statusText.x = this.statusX;
+        this.refs.statusText.y = this.statusY;
+        this.refs.statusText.size = this.tiny ? 14 : 16;
+        this.refs.statusHint.visible = !this.tiny;
+        this.refs.statusHint.x = this.panelCx;
+        this.refs.statusHint.y = infoY + 53;
+        this.refs.statusHint.size = 10.5;
+        this.refs.rollBtn.x = this.panelCx - (this.tiny ? 48 : 52);
+        this.refs.rollBtn.y = infoY + (this.tiny ? 68 : 91);
+        this.refs.restartBtn.x = this.panelCx + (this.tiny ? 96 : 106);
+        this.refs.restartBtn.y = this.refs.rollBtn.y;
+        this.refs.logTitle.visible = !this.tiny;
+        this.refs.logTitle.x = left + 24;
+        this.refs.logTitle.y = infoY + 135;
         for (var k2 = 0; k2 < this.refs.logLines.length; k2++) {
           var line2 = this.refs.logLines[k2];
-          line2.visible = true;
-          line2.x = left + 26;
-          line2.y = infoY + 134 + k2 * 20;
-          line2.size = 12;
+          line2.x = left + 24;
+          line2.y = infoY + (this.tiny ? 98 : 160) + k2 * (this.compact ? 18 : 20);
+          line2.size = this.compact ? 11 : 11.5;
         }
+
+        this.showDeeds = !this.compact && this.panelH >= 560;
+        this.refs.deedTitle.visible = this.showDeeds;
+        this.refs.deedTitle.x = left + 24;
+        this.refs.deedTitle.y = infoY + 250;
+        for (var d = 0; d < this.refs.deedLines.length; d++) {
+          var deed = this.refs.deedLines[d];
+          deed.x = left + 24;
+          deed.y = infoY + 276 + d * 19;
+          deed.size = 11;
+        }
+        this.refs.ruleHint.visible = this.showDeeds;
+        this.refs.ruleHint.x = this.panelCx;
+        this.refs.ruleHint.y = top + this.panelH - 22;
+        this.refs.ruleHint.size = 9.5;
       }
+      this.refs.statusBg.x = this.statusX;
+      this.refs.statusBg.y = this.statusY;
     },
 
     layoutOverlay: function () {
       var root = this.overlayNodes[0];
       if (root) {
         root.x = this.cx;
-        root.y = this.H / 2;
+        root.y = this.safeCy;
+        var scale = this.overlayH ? this.modalScale(this.overlayH) : 1;
+        root.scaleX = scale;
+        root.scaleY = scale;
         // 棋盘节点可能在弹层之后重建，始终把遮罩与菜单提到最上层。
         this.g.toFront(root);
       }
@@ -573,8 +877,18 @@
       var root = this.buyNodes[0];
       if (root) {
         root.x = this.cx;
-        root.y = this.H / 2;
+        root.y = this.safeCy;
+        var scale = this.buyH ? this.modalScale(this.buyH) : 1;
+        root.scaleX = scale;
+        root.scaleY = scale;
+        this.g.toFront(root);
       }
+    },
+
+    // 弹层按可用高度整体缩放，避免手机横屏时按钮落在屏幕外。
+    modalScale: function (h) {
+      var available = this.H - this.padT - this.padB - 20;
+      return Math.min(1, available / h);
     },
 
     /* ---------- 重绘 ---------- */
@@ -593,12 +907,14 @@
     redrawBar: function () {
       var gg = this.refs.bar.graphics;
       var padL = this.padL, padT = this.padT;
-      var x = padL + 12, w = this.usableW - 24;
+      var x = padL + 10, w = this.usableW - 20;
       gg.clear();
-      gg.beginFill(0x000000, 0.3).drawRoundRect(x, padT + 15, w, 54, 14).endFill();
-      gg.beginFill(0x0c1c2c, 0.88).drawRoundRect(x, padT + 12, w, 54, 14).endFill();
-      gg.lineStyle(1.2, 0x2c4a66, 0.9).drawRoundRect(x, padT + 12, w, 54, 14);
+      gg.beginFill(0x000000, 0.26).drawRoundRect(x + 1, padT + 13, w, 52, 14).endFill();
+      gg.beginFill(0x0c1c2c, 0.92).drawRoundRect(x, padT + 10, w, 52, 14).endFill();
+      gg.lineStyle(1.2, 0x2c4a66, 0.9).drawRoundRect(x, padT + 10, w, 52, 14);
       gg.lineStyle();
+      // 标题下方的金色短线，保留系列游戏的识别度。
+      gg.beginFill(C.gold, 0.85).drawRoundRect(x + 20, padT + 57, 34, 2, 1).endFill();
     },
 
     redrawPanel: function () {
@@ -609,7 +925,23 @@
       gg.beginFill(C.panel, 0.93).drawRoundRect(-w / 2, -h / 2, w, h, 16).endFill();
       gg.lineStyle(1.2, 0x2c4a66, 0.85).drawRoundRect(-w / 2, -h / 2, w, h, 16);
       gg.lineStyle();
-      gg.beginFill(C.gold, 0.9).drawRect(-w / 2 + 16, -h / 2 + 0.5, 62, 2).endFill();
+      gg.beginFill(C.gold, 0.9).drawRoundRect(-w / 2 + 16, -h / 2 + 1, 54, 2, 1).endFill();
+      if (!this.landscape) {
+        gg.lineStyle(1, 0x243d54, 0.8).drawRoundRect(-w / 2 + 12, -h / 2 + 70, w - 24, 132, 12);
+        gg.lineStyle();
+      }
+    },
+
+    redrawStatus: function (tone) {
+      var node = this.refs.statusBg;
+      if (!node) return;
+      var gg = node.graphics, w = this.statusW || 200, h = this.statusH || 30;
+      var color = tone === 'good' ? C.good : tone === 'danger' ? C.danger : C.gold;
+      gg.clear();
+      gg.beginFill(0x071522, 0.72).drawRoundRect(-w / 2, -h / 2, w, h, h / 2).endFill();
+      gg.lineStyle(1, color, 0.32).drawRoundRect(-w / 2, -h / 2, w, h, h / 2);
+      gg.lineStyle();
+      gg.beginFill(color, 0.95).drawCircle(-w / 2 + 15, 0, 3).endFill();
     },
 
     redrawRows: function () {
@@ -624,10 +956,12 @@
         gg.clear();
         gg.beginFill(0x000000, 0.22).drawRoundRect(-w / 2 + 1, -h / 2 + 3, w, h, 12).endFill();
         gg.beginFill(cur ? 0x1c3450 : 0x122539, dead ? 0.45 : 0.95).drawRoundRect(-w / 2, -h / 2, w, h, 12).endFill();
-        gg.lineStyle(cur ? 2 : 1.2, cur ? C.gold : 0x274059, cur ? 0.95 : 0.85).drawRoundRect(-w / 2, -h / 2, w, h, 12);
+        gg.lineStyle(cur ? 1.8 : 1.2, cur ? C.gold : 0x274059, cur ? 0.95 : 0.85).drawRoundRect(-w / 2, -h / 2, w, h, 12);
         gg.lineStyle();
-        if (cur) {
-          gg.beginFill(C.gold, 0.95).drawCircle(-w / 2 + 11, 0, 3.2).endFill();
+        // 左侧色条同时用文字标明“行动中”，不只依赖金色描边。
+        gg.beginFill(PCOLORS[i], cur ? 1 : 0.45).drawRoundRect(-w / 2 + 7, -h / 2 + 12, 3, h - 24, 1.5).endFill();
+        if (cur && !this.landscape) {
+          gg.beginFill(C.gold, 0.95).drawCircle(w / 2 - 10, -h / 2 + 10, 3).endFill();
         }
       }
     },
@@ -652,7 +986,8 @@
         var cell = this.cells[i];
         if (!cell) continue;
         var p = this.cellPos(i);
-        var x = p.x - this.boardCx, y = p.y - this.boardCy;
+        // cellPos 返回格子中心；Graphics 的矩形绘制需要左上角。
+        var x = p.x - this.boardCx - cs / 2, y = p.y - this.boardCy - cs / 2;
         var w = cs, h = cs;
         var inset = Math.max(1.2, cs * 0.02);
         var rad = Math.max(3, cs * 0.08);
@@ -688,6 +1023,34 @@
           gg.lineStyle();
         }
       }
+      this.redrawTurnGlow();
+    },
+
+    redrawTurnGlow: function () {
+      var node = this.refs.turnGlow;
+      if (!node) return;
+      var s = this.app.state;
+      var p = s.players && s.players[s.turn];
+      var gg = node.graphics;
+      gg.clear();
+      if (this.mode3d && this.scene3d) {
+        node.visible = false;
+        return;
+      }
+      if (!p || !p.alive || p.pos < 0 || s.phase !== 'playing' || s.over) {
+        node.visible = false;
+        return;
+      }
+      var cp = this.cellPos(p.pos);
+      node.x = cp.x;
+      node.y = cp.y;
+      node.visible = true;
+      var cs = this.cs, w = cs - 4;
+      gg.lineStyle(Math.max(2, cs * 0.045), C.gold, 0.95)
+        .drawRoundRect(-w / 2, -w / 2, w, w, Math.max(4, cs * 0.09));
+      gg.lineStyle(1, C.goldSoft, 0.35)
+        .drawRoundRect(-w / 2 - 3, -w / 2 - 3, w + 6, w + 6, Math.max(5, cs * 0.11));
+      gg.lineStyle();
     },
 
     redrawTokens: function () {
@@ -712,15 +1075,20 @@
       var gap = sz * 0.16;
       var st = this.app.state;
       var d = st.dice;
+      var waiting = st.phase === 'playing' && st.turn === 0 && st.awaitRoll && !st.over;
       gg.clear();
       var xs = [-sz / 2 - gap / 2, sz / 2 + gap / 2];
       for (var i = 0; i < 2; i++) {
         var x = xs[i];
         gg.beginFill(0x000000, 0.3).drawRoundRect(x - sz / 2 + 1, -sz / 2 + 3, sz, sz, sz * 0.16).endFill();
-        gg.beginFill(0xf6f1e3, 1).drawRoundRect(x - sz / 2, -sz / 2, sz, sz, sz * 0.16).endFill();
-        gg.lineStyle(1.2, 0x8a7a5a, 0.9).drawRoundRect(x - sz / 2, -sz / 2, sz, sz, sz * 0.16);
+        gg.beginFill(d ? 0xf6f1e3 : 0x263c50, 1).drawRoundRect(x - sz / 2, -sz / 2, sz, sz, sz * 0.16).endFill();
+        gg.lineStyle(1.2, waiting ? C.gold : d ? 0x8a7a5a : 0x3d556e, waiting ? 0.95 : 0.7).drawRoundRect(x - sz / 2, -sz / 2, sz, sz, sz * 0.16);
         gg.lineStyle();
         if (d) drawPips(gg, x, 0, sz, d[i], 0x2a2a2a);
+        else {
+          gg.lineStyle(2, waiting ? C.gold : 0x526b80, 0.8).drawCircle(x, 0, sz * 0.07);
+          gg.lineStyle();
+        }
       }
     },
 
@@ -736,7 +1104,7 @@
           sp.visible = false;
           continue;
         }
-        sp.visible = true;
+        sp.visible = !this.mode3d || !this.scene3d;
         if (this.anims[i]) continue;
         var pos = this.tokenPos(i, p.pos);
         sp.x = pos.x;
@@ -755,6 +1123,13 @@
       }
       if (!pts.length) return;
       spr.visible = true;
+      if (this.scene3d && this.mode3d) this.scene3d.movePath(playerId, path);
+      if (this.reduceMotion) {
+        spr.x = pts[pts.length - 1].x;
+        spr.y = pts[pts.length - 1].y;
+        this.anims[playerId] = null;
+        return;
+      }
       var start = { x: spr.x, y: spr.y };
       this.anims[playerId] = {
         spr: spr,
@@ -789,6 +1164,7 @@
       this.redrawDice();
       this.redrawBoard();
       this.syncTokens();
+      if (this.scene3d) this.scene3d.sync(this.app.state, this);
       if (this.menuOpen) this.syncMenuChips();
     },
 
@@ -798,26 +1174,61 @@
         var row = this.refs.rows[i];
         var p = s.players && s.players[i];
         if (!p) {
-          row.name.text = PNAMES[i];
-          row.cash.text = '金币 --';
+          row.name.text = i === 0 ? '你' : PNAMES[i];
+          row.cash.text = '--';
           row.props.text = '等待开局';
+          row.worth.text = '总资产 --';
           row.name.color = PCOLORS[i];
+          row.worth.visible = this.landscape && !this.compact;
           continue;
         }
-        row.name.text = p.name;
-        row.cash.text = p.alive ? ('金币 ' + p.cash) : '已破产';
+        var acting = s.phase === 'playing' && !s.over && s.turn === i;
+        var suffix = i === 0 && p.name !== '你' ? '（你）' : '';
+        row.name.text = p.name + suffix + (acting && this.landscape ? ' · 行动中' : '');
+        row.name.size = this.landscape ? 15 : 13;
+        row.cash.text = p.alive ? (p.cash + ' 金币') : '已破产';
         row.cash.color = p.alive ? C.text : C.danger;
         row.name.color = p.alive ? PCOLORS[i] : 0x5c7188;
-        var props = '地产 ' + p.props.length;
-        if (p.alive && p.jail > 0) props += ' · 监狱';
-        row.props.text = p.alive ? props : '出局';
+        var props = p.alive ? ('地产 ' + p.props.length) : '出局';
+        if (acting && !this.landscape) props = '行动中 · ' + props;
+        if (p.alive && p.jail > 0) props += ' · 停留';
+        row.props.text = props;
+        row.props.color = acting ? C.goldSoft : C.dim;
+        row.worth.text = '总资产 ' + (p.cash + propertyWorth(s.players, this.cells, i));
+        row.worth.color = C.dim;
       }
       this.redrawRows();
+      this.syncDeeds();
+    },
+
+    syncDeeds: function () {
+      if (!this.refs.deedLines) return;
+      var s = this.app.state;
+      var me = s.players && s.players[0];
+      var owned = me && me.props ? me.props : [];
+      for (var i = 0; i < this.refs.deedLines.length; i++) {
+        var line = this.refs.deedLines[i];
+        if (!this.showDeeds) { line.text = ''; line.visible = false; continue; }
+        line.visible = true;
+        if (i === 0 && !owned.length) {
+          line.text = '尚无地产，走到空地即可购买';
+          line.color = C.dim;
+        } else if (i === 3 && owned.length > 4) {
+          line.text = '另有 ' + (owned.length - 3) + ' 处 · 共 ' + owned.length + ' 处地产';
+          line.color = C.goldSoft;
+        } else if (owned[i] !== undefined) {
+          var cell = this.cells[owned[i]];
+          line.text = '● ' + (cell ? cell.name : ('地块 ' + owned[i])) + '  ·  租金 ' + (cell ? cell.rent : 0);
+          line.color = C.text;
+        } else {
+          line.text = '';
+        }
+      }
     },
 
     syncInfo: function () {
       var s = this.app.state;
-      this.refs.info.text = '第 ' + s.round + ' 轮 · 押注 ' + s.bet + ' 金币';
+      this.refs.info.text = '第 ' + s.round + ' 轮 · 底注 ' + s.bet + ' 金币';
     },
 
     syncCoins: function () {
@@ -829,21 +1240,59 @@
       var s = this.app.state;
       var can = s.phase === 'playing' && !s.over && s.turn === 0 && s.awaitRoll && !s.ask;
       this.redrawButton(this.refs.rollBtn, can);
-      this.refs.rollBtn.label.text = can ? '掷骰子' : (s.over ? '本局结束' : '等待中');
+      this.refs.rollBtn.label.text = can ? '掷 骰 子' : (s.over ? '本局结束' : s.phase === 'waiting' ? '正在开局…' : '等待中');
+
+      var title, hint, tone = 'gold';
+      if (s.phase === 'menu') {
+        title = '准备开始';
+        hint = '选择底注，点击开始游戏';
+      } else if (s.phase === 'waiting') {
+        title = '正在安排牌桌…';
+        hint = '即将进入对局';
+      } else if (s.over) {
+        title = '本局已结束';
+        hint = '正在结算资产与金币';
+        tone = s.over.winner === 'win' ? 'good' : s.over.winner === 'lose' ? 'danger' : 'gold';
+      } else if (s.ask) {
+        title = '请决定是否购买地产';
+        hint = '购买后可向停留的对手收租';
+      } else if (s.turn === 0) {
+        if (can) {
+          title = '轮到你掷骰';
+          hint = '点击下方按钮，沿棋盘前进';
+          tone = 'good';
+        } else {
+          title = '正在结算你的落点…';
+          hint = '买地、租金与机会事件自动处理';
+        }
+      } else {
+        var p = s.players && s.players[s.turn];
+        title = (p ? p.name : '对手') + ' 行动中';
+        hint = '请稍候，随后轮到你';
+      }
+      this.refs.statusText.text = title;
+      this.refs.statusText.color = tone === 'good' ? C.good : tone === 'danger' ? C.danger : C.goldSoft;
+      this.refs.statusHint.text = hint;
+      this.redrawStatus(tone);
+      this.redrawTurnGlow();
     },
 
     syncLog: function () {
       var s = this.app.state;
       var n = this.refs.logLines.length;
-      var want = this.landscape ? 4 : 2;
+      var want = this.landscape ? (this.tiny ? 2 : this.compact ? 3 : 4) : 1;
+      var logSize = this.landscape ? (this.compact ? 11 : 11.5) : 10.5;
+      var maxUnits = Math.floor((this.panelW - 48) / (logSize * 0.52));
       var start = Math.max(0, s.log.length - want);
       for (var i = 0; i < n; i++) {
         var line = this.refs.logLines[i];
         if (i < want && start + i < s.log.length) {
-          line.text = s.log[start + i];
+          line.text = clipText(s.log[start + i], maxUnits);
           line.color = i === want - 1 ? C.goldSoft : C.dim;
+          line.visible = true;
         } else {
           line.text = '';
+          line.visible = false;
         }
       }
     },
@@ -852,7 +1301,10 @@
       this.redrawDice();
       var st = this.app.state;
       if (st.dice) {
-        this.refs.diceSum.text = st.dice[0] + ' + ' + st.dice[1] + ' = ' + (st.dice[0] + st.dice[1]);
+        this.refs.diceSum.text = st.dice[0] + ' + ' + st.dice[1] + ' = ' + (st.dice[0] + st.dice[1]) + ' 点';
+        var key = st.dicePlayer + ':' + st.dice[0] + ':' + st.dice[1] + ':' + st.round + ':' + st.turn;
+        if (key !== this.lastDiceKey && !this.reduceMotion) this.dicePop = 0.32;
+        this.lastDiceKey = key;
       } else {
         this.refs.diceSum.text = '';
       }
@@ -864,7 +1316,8 @@
       this.closeOverlay();
       var g = this.g, self = this;
       var W = this.W, H = this.H;
-      var cw = Math.min(620, W - 40), ch = 540;
+      var cw = Math.min(620, W - 40), ch = this.landscape && H < 620 ? 480 : 540;
+      this.overlayH = ch;
 
       var root = g.sprite(function (gg) {
         gg.beginFill(0x000000, 0.62).drawRect(-W * 1.5, -H * 1.5, W * 3, H * 3).endFill();
@@ -943,6 +1396,7 @@
       var cash = typeof m.cash === 'number' ? m.cash : 0;
       var can = cash >= price;
       var cw = Math.min(520, W - 48), ch = 330;
+      this.buyH = ch;
 
       var root = g.sprite(function (gg) {
         gg.beginFill(0x000000, 0.66).drawRect(-W * 1.5, -H * 1.5, W * 3, H * 3).endFill();
@@ -998,6 +1452,9 @@
       this.buyOpen = false;
       this.buyBtn = null;
       this.skipBtn = null;
+      this.buyH = 0;
+      // 购买框关闭后立即恢复顶部行动提示，不必等下一次服务端状态。
+      if (this.refs.statusText && this.app && this.app.state) this.syncRoll();
     },
 
     showResult: function (over) {
@@ -1006,6 +1463,7 @@
       var g = this.g, self = this;
       var W = this.W, H = this.H;
       var cw = Math.min(560, W - 40), ch = 440;
+      this.overlayH = ch;
       var win = over.winner === 'win';
       var draw = over.winner === 'draw';
       var title = draw ? '平 局' : win ? '胜 利' : '失 败';
@@ -1075,30 +1533,108 @@
 
     toast: function (msg, gold) {
       if (!this.toastNode) return;
-      var size = 15;
-      var w = Math.min(this.W - 40, msg.length * size * 1.12 + 44);
-      var h = 40;
+      var size = 14;
+      var maxW = Math.min(580, this.W - this.padL - this.padR - 40);
+      var maxUnits = Math.floor((maxW - 34) / (size * 0.56));
+      msg = clipText(msg, maxUnits);
+      var w = Math.min(maxW, Math.max(190, msg.length * size * 0.62 + 40));
+      var h = 38;
       var gg = this.toastBg.graphics;
       gg.clear();
       gg.beginFill(0x000000, 0.4).drawRoundRect(-w / 2 + 2, -h / 2 + 3, w, h, h / 2).endFill();
-      gg.beginFill(0x14283c, 0.95).drawRoundRect(-w / 2, -h / 2, w, h, h / 2).endFill();
+      gg.beginFill(0x14283c, 0.97).drawRoundRect(-w / 2, -h / 2, w, h, h / 2).endFill();
       gg.lineStyle(1.3, gold ? C.gold : 0x3d556e, 0.95).drawRoundRect(-w / 2, -h / 2, w, h, h / 2);
       gg.lineStyle();
-      var y = this.H - 92 - (this.padB || 0);
+      var y = this.landscape ? this.H - this.padB - 26 : (this.panelTop || this.H * 0.75) - 22;
       this.toastBg.visible = true;
       this.toastBg.x = this.cx != null ? this.cx : this.W / 2;
       this.toastBg.y = y;
       this.toastNode.text = msg;
+      this.toastNode.size = size;
       this.toastNode.color = gold ? C.goldSoft : 0xffffff;
       this.toastNode.visible = true;
       this.toastNode.x = this.toastBg.x;
       this.toastNode.y = y;
+      this.g.toFront(this.toastBg);
+      this.g.toFront(this.toastNode);
       this.toastUntil = Date.now() + 2600;
     },
 
     /* ---------- 每帧 ---------- */
 
+    isPointerOverButton: function (b) {
+      var p = this.g.pointer, x = 0, y = 0, n = b, scaleX = 1, scaleY = 1;
+      while (n && n !== this.g.ui) {
+        var sx = n.scaleX || 1, sy = n.scaleY || 1;
+        // 父节点缩放后，子节点的偏移也会一并缩放。
+        x = (n.x || 0) + x * sx;
+        y = (n.y || 0) + y * sy;
+        scaleX *= sx;
+        scaleY *= sy;
+        n = n.parent;
+      }
+      if (!n) return false;
+      var hw = (b.__w || b.width || 100) * Math.abs(scaleX) / 2;
+      var hh = (b.__h || b.height || 40) * Math.abs(scaleY) / 2;
+      return p.x >= x - hw && p.x <= x + hw && p.y >= y - hh && p.y <= y + hh;
+    },
+
+    updateButtonFeedback: function (dt) {
+      var self = this;
+      function inside(node, root) {
+        for (var n = node; n; n = n.parent) if (n === root) return true;
+        return false;
+      }
+      for (var i = this.buttons.length - 1; i >= 0; i--) {
+        var b = this.buttons[i];
+        var attached = false;
+        for (var a = b; a; a = a.parent) {
+          if (a === self.g.ui) { attached = true; break; }
+        }
+        if (!b || b.isDisposed || !attached) { this.buttons.splice(i, 1); continue; }
+        if (b.__enabled === false) {
+          b.__hover = false;
+          b.__pressed = false;
+          b.scaleX = 1;
+          b.scaleY = 1;
+          continue;
+        }
+        var parent = b.parent, visible = b.visible !== false;
+        while (parent && parent !== this.g.ui) {
+          if (parent.visible === false) { visible = false; break; }
+          parent = parent.parent;
+        }
+        var modalOpen = this.buyOpen || this.overlayNodes.length > 0;
+        var inModal = !modalOpen ||
+          this.buyNodes.some(function (root) { return inside(b, root); }) ||
+          this.overlayNodes.some(function (root) { return inside(b, root); });
+        var over = visible && inModal && this.isPointerOverButton(b);
+        var pressed = over && this.g.pointer.down;
+        var target = pressed ? 0.965 : over ? 1.025 : 1;
+        var speed = Math.min(1, dt * (pressed ? 22 : 14));
+        b.scaleX += (target - b.scaleX) * speed;
+        b.scaleY = b.scaleX;
+        b.__hover = over;
+        b.__pressed = pressed;
+      }
+    },
+
     update: function (dt) {
+      if (this.scene3d && this.mode3d) this.scene3d.update(Math.min(dt, 0.05));
+      this.updateButtonFeedback(dt);
+      if (this.dicePop > 0) {
+        this.dicePop = Math.max(0, this.dicePop - dt);
+        var k = 1 - this.dicePop / 0.32;
+        var scale = 1 + Math.sin(Math.PI * k) * 0.10;
+        this.refs.dice.scaleX = scale;
+        this.refs.dice.scaleY = scale;
+      } else if (this.refs.dice.scaleX !== 1) {
+        this.refs.dice.scaleX = 1;
+        this.refs.dice.scaleY = 1;
+      }
+      if (this.refs.turnGlow && this.refs.turnGlow.visible && !this.reduceMotion) {
+        this.refs.turnGlow.alpha = 0.72 + 0.28 * Math.abs(Math.sin(this.g.time * 2.4));
+      }
       for (var i = 0; i < 3; i++) {
         var a = this.anims[i];
         if (!a) continue;

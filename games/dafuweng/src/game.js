@@ -195,6 +195,13 @@
       s.awaitRoll = false;
       s.over = null;
       s.resultShown = true;
+      DFW.UI.lastDiceKey = '';
+      DFW.UI.dicePop = 0;
+      if (DFW.UI.scene3d) DFW.UI.scene3d.resetPlayers();
+      if (DFW.UI.refs.dice) {
+        DFW.UI.refs.dice.scaleX = 1;
+        DFW.UI.refs.dice.scaleY = 1;
+      }
       DFW.UI.closeOverlay();
       DFW.UI.sync();
       this.send({ t: 'new', bet: s.bet });
