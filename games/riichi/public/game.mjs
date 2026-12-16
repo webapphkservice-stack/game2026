@@ -135,7 +135,7 @@ function buildUI() {
   game.text('立直 · 一发 · 里宝牌 · 东风局', { x: contentBox().cx, y: 168, size: 18, color: C.dim, align: 'center', layer: lobby });
   game.text('等待中的房间（点击加入）', { x: contentBox().cx, y: 246, size: 16, color: C.dim, align: 'center', layer: lobby });
   const btnY = isPortraitUI ? [H - 380, H - 300, H - 210] : [556, 556, 556];
-  const bx = isPortraitUI ? contentBox().cx - 150 : null;
+  const bx = null; // 按钮使用中心坐标，竖屏保持居中。
   game.button('返回大厅', { x: bx ?? contentBox().cx - 330, y: btnY[0], width: 240, height: 54, color: C.btnDark, size: 18, layer: lobby }, () => { location.href = '/'; });
   game.button('刷新列表', { x: bx ?? contentBox().cx, y: btnY[1], width: 240, height: 54, color: C.btnDark, size: 18, layer: lobby }, () => send({ t: 'list' }));
   game.button('创建房间', { x: bx ?? contentBox().cx + 330, y: btnY[2], width: 240, height: 60, color: C.btn, size: 22, layer: lobby }, () => send({ t: 'create', name: myNick() }));
@@ -147,13 +147,13 @@ function buildUI() {
   wait.visible = false;
   game.text('房间已创建', { x: contentBox().cx, y: 96, size: 26, color: C.dim, align: 'center', layer: wait });
   ui.waitCode = game.text('#0000', { x: contentBox().cx, y: 140, size: 68, color: C.gold, align: 'center', bold: true, layer: wait });
-  game.button('复制邀请链接', { x: contentBox().cx - 110, y: isPortraitUI ? 250 : 246, width: 220, height: 48, color: C.btnDark, size: 16, layer: wait }, () => {
+  game.button('复制邀请链接', { x: contentBox().cx, y: isPortraitUI ? 250 : 246, width: 220, height: 48, color: C.btnDark, size: 16, layer: wait }, () => {
     const link = `${location.origin}/riichi/?room=${roomInfo?.id || ''}`;
     navigator.clipboard?.writeText(link).then(() => game.toast('链接已复制，发给好友即可加入')).catch(() => game.toast(link));
   });
-  ui.waitAddAI = game.button('＋ 添加电脑', { x: contentBox().cx - (isPortraitUI ? 140 : 160), y: isPortraitUI ? H - 350 : 510, width: 260, height: 58, color: C.btnDark, size: 18, layer: wait }, () => send({ t: 'addAI' }));
-  ui.waitStart = game.button('开始游戏', { x: contentBox().cx - (isPortraitUI ? 140 : -160), y: isPortraitUI ? H - 270 : 510, width: 260, height: 58, color: C.btn, size: 20, layer: wait }, () => send({ t: 'start' }));
-  game.button('退出房间', { x: contentBox().cx - 100, y: isPortraitUI ? H - 180 : 600, width: 200, height: 48, color: C.danger, size: 16, layer: wait }, () => leaveRoom());
+  ui.waitAddAI = game.button('＋ 添加电脑', { x: isPortraitUI ? contentBox().cx : contentBox().cx - 160, y: isPortraitUI ? H - 350 : 510, width: 260, height: 58, color: C.btnDark, size: 18, layer: wait }, () => send({ t: 'addAI' }));
+  ui.waitStart = game.button('开始游戏', { x: isPortraitUI ? contentBox().cx : contentBox().cx + 160, y: isPortraitUI ? H - 270 : 510, width: 260, height: 58, color: C.btn, size: 20, layer: wait }, () => send({ t: 'start' }));
+  game.button('退出房间', { x: contentBox().cx, y: isPortraitUI ? H - 140 : 600, width: 200, height: 48, color: C.danger, size: 16, layer: wait }, () => leaveRoom());
   ui.waitMsg = game.text('', { x: contentBox().cx, y: isPortraitUI ? H - 220 : 570, size: 15, color: C.dim, align: 'center', layer: wait });
   ui.wait = wait;
 
@@ -283,15 +283,17 @@ function renderWait() {
   const slotW = Math.min(200, (contentBox().w - margin * 2 - gap * 3) / 4);
   const totalW = slotW * 4 + gap * 3;
   const y = isPortraitUI ? 340 : 330;
-  roomInfo.players.forEach((p, i) => {
+  for (let i = 0; i < 4; i++) {
+    const p = roomInfo.players[i];
+    const filled = !!p;
     const x = contentBox().l + (contentBox().w - totalW) / 2 + i * (slotW + gap);
-    dyn.waitSlots.push(panelBox(x, y, slotW, 88, C.panel, 1, 12, ui.wait));
-    const label = (p.isAI ? '🤖 ' : '') + p.name + (p.online ? '' : ' (离开)');
-    dyn.waitSlots.push(game.text(label, { x: x + slotW / 2, y: y + 44, size: isPortraitUI ? 14 : 17, color: C.white, align: 'center', baseline: 'middle', layer: ui.wait }));
-    if (i === roomInfo.host) {
+    dyn.waitSlots.push(panelBox(x, y, slotW, 88, filled ? C.panel : 0x0d2817, 1, 12, ui.wait));
+    const label = filled ? (p.isAI ? '🤖 ' : '') + p.name + (p.online ? '' : ' (离开)') : '空位';
+    dyn.waitSlots.push(game.text(label, { x: x + slotW / 2, y: y + 44, size: isPortraitUI ? 14 : 17, color: filled ? C.white : 0x55705f, align: 'center', baseline: 'middle', layer: ui.wait }));
+    if (i === roomInfo.host && filled) {
       dyn.waitSlots.push(game.text('👑', { x: x + 18, y: y + 44, size: 17, align: 'center', baseline: 'middle', layer: ui.wait }));
     }
-  });
+  }
 }
 
 // ---------- 对局 ----------

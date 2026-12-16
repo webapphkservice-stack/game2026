@@ -4,7 +4,7 @@ import { createBrowserTextInput, type BrowserTextInput } from '@egret/engine/web
 import type { ActionType, ClientMessage, GameView, RoomView, ServerMessage } from '@shared/types';
 import { Net, type NetStatus } from './net';
 import { C } from './ui/theme';
-import { addPill, addText } from './ui/widgets';
+import { addPill, addText, updateButtonFeedback } from './ui/widgets';
 import { buildLobbyScreen } from './screens/lobby';
 import { buildRoomScreen } from './screens/room';
 import { TableScreen } from './screens/table';
@@ -107,6 +107,7 @@ export class App {
 
   update(dt: number): void {
     this.arrange();
+    updateButtonFeedback(this.game);
     this.table?.update(dt);
   }
 

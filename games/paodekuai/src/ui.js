@@ -141,6 +141,9 @@
       this.refs.badgeText = g.text('跑得快', {
         x: 0, y: 0, size: 14, color: C.goldSoft, align: 'center', baseline: 'middle', bold: true, layer: this.refs.badge
       });
+      // 标题已标明游戏，隐藏重复徽章，避免与局数和右侧按钮拥挤。
+      this.refs.badge.visible = false;
+      this.refs.badgeText.visible = false;
       this.refs.teams = g.text('积分', { x: 34, y: 42, size: 11, color: C.dim });
       this.refs.score = g.text('', { x: 34, y: 58, size: 11, color: 0x9fd4ff });
 
@@ -219,6 +222,7 @@
       this.refs.trickLabel = g.text('', {
         x: 0, y: 0, size: 13, color: C.dim, align: 'center', layer: 'world'
       });
+      this.refs.statusBg = g.sprite(function () {}, g.world);
       this.refs.status = g.text('准备开始', {
         x: 0, y: 0, size: 17, color: C.goldSoft, align: 'center', bold: true, layer: 'world'
       });
@@ -449,7 +453,7 @@
 
     /* ---------- 布局 ---------- */
 
-    tableCy: function () { return this.H * 0.47; },
+    tableCy: function () { return this.H * (this.landscape ? 0.47 : 0.505); },
     tableRx: function () { return Math.min(this.W * 0.43, 560); },
     tableRy: function () {
       if (this.landscape) return Math.min(this.H * 0.30, 300);
@@ -539,8 +543,8 @@
       var sf = g.safe || { x: 0, y: 0, width: W, height: H };
       this.layoutKey = [g.orientation, W, H, sf.x, sf.y, sf.width, sf.height].join(':');
       // 引擎按安全区原点平移画面：安全区 x 可能为负（横屏/刘海机），布局以安全区矩形为准
-      var padL = sf.x;
-      var padT = sf.y;
+      var padL = Math.max(0, sf.x);
+      var padT = Math.max(0, sf.y);
       var padR = W - sf.x - sf.width;
       this.padLeft = padL;
       this.padRight = padR;
@@ -556,17 +560,20 @@
 
       this.refs.bar.graphics.clear();
       this.redrawBar();
-      this.refs.title.x = padL + 34; this.refs.title.y = padT + 15;
-      this.refs.round.x = padL + 122; this.refs.round.y = padT + 21;
+      var topCompact = !this.landscape;
+      var btnY = padT + (topCompact ? 80 : 37);
+      var rightX = W - padR - 26 - 49;
+      this.refs.title.x = padL + 30; this.refs.title.y = padT + (topCompact ? 10 : 15);
+      this.refs.round.x = padL + (topCompact ? 110 : 122); this.refs.round.y = padT + (topCompact ? 17 : 21);
       this.refs.badge.x = padL + 196; this.refs.badge.y = padT + 28;
       this.refs.badgeText.x = 0; this.refs.badgeText.y = 0;
-      this.refs.teams.x = padL + 34; this.refs.teams.y = padT + 42;
-      this.refs.score.x = padL + 34; this.refs.score.y = padT + 58;
-      this.refs.trusteeOnBtn.x = W - padR - 26 - 48; this.refs.trusteeOnBtn.y = padT + 37;
-      this.refs.restartBtn.x = W - padR - 26 - 48 - 92; this.refs.restartBtn.y = padT + 37;
-      this.refs.rulesBtn.x = W - padR - 26 - 48 - 92 - 84; this.refs.rulesBtn.y = padT + 37;
-      this.refs.lobbyBtn.x = W - padR - 26 - 48 - 92 - 84 - 84; this.refs.lobbyBtn.y = padT + 37;
-      this.refs.trusteeOffBtn.x = W - padR - 26 - 48 - 92 - 84 - 84 - 84; this.refs.trusteeOffBtn.y = padT + 37;
+      this.refs.teams.x = padL + 30; this.refs.teams.y = padT + (topCompact ? 40 : 42);
+      this.refs.score.x = padL + 30; this.refs.score.y = padT + (topCompact ? 56 : 58);
+      this.refs.trusteeOnBtn.x = rightX; this.refs.trusteeOnBtn.y = btnY;
+      this.refs.restartBtn.x = rightX - 92; this.refs.restartBtn.y = btnY;
+      this.refs.rulesBtn.x = rightX - 176; this.refs.rulesBtn.y = btnY;
+      this.refs.lobbyBtn.x = rightX - 260; this.refs.lobbyBtn.y = btnY;
+      this.refs.trusteeOffBtn.x = rightX - 344; this.refs.trusteeOffBtn.y = btnY;
 
       // 对手
       var sideX = Math.max(80, this.usableW / 2 - this.tableRx() * 0.98);
@@ -583,6 +590,9 @@
       this.refs.trickLabel.y = this.tableCy() - this.tableRy() * 0.62;
       this.refs.status.x = this.cx;
       this.refs.status.y = this.tableCy() - this.tableRy() * 0.34;
+      this.refs.statusBg.x = this.cx;
+      this.refs.statusBg.y = this.refs.status.y - 5;
+      this.layoutStatusBg();
 
       // 操作按钮跟随真实手牌位置，旋转后仍保持在手牌上方
       this.layoutActions();
@@ -596,6 +606,17 @@
 
       if (this.overlaySpec) this.buildOverlay();
       this.sync();
+    },
+
+    layoutStatusBg: function () {
+      var bg = this.refs.statusBg;
+      if (!bg) return;
+      var w = Math.min(this.W - 40, Math.max(132, this.refs.status.width + 34));
+      var h = 32;
+      bg.graphics.clear();
+      bg.graphics.beginFill(0x06151d, 0.72).drawRoundRect(-w / 2, 0, w, h, 16).endFill();
+      bg.graphics.lineStyle(1, 0x8fb7bd, 0.16).drawRoundRect(-w / 2, 0, w, h, 16);
+      bg.graphics.lineStyle();
     },
 
     redrawBackground: function () {
@@ -645,10 +666,11 @@
 
     redrawBar: function () {
       var W = this.W;
+      var barH = this.landscape ? 54 : 98;
       (function (gg) {
-        gg.beginFill(0x000000, 0.3).drawRoundRect(12, 13, W - 24, 54, 14).endFill();
-        gg.beginFill(0x061620, 0.84).drawRoundRect(12, 10, W - 24, 54, 14).endFill();
-        gg.lineStyle(1.2, 0x2a5a4d, 0.9).drawRoundRect(12, 10, W - 24, 54, 14);
+        gg.beginFill(0x000000, 0.3).drawRoundRect(12, 13, W - 24, barH, 14).endFill();
+        gg.beginFill(0x061620, 0.84).drawRoundRect(12, 10, W - 24, barH, 14).endFill();
+        gg.lineStyle(1.2, 0x2a5a4d, 0.9).drawRoundRect(12, 10, W - 24, barH, 14);
         gg.lineStyle();
       })(this.refs.bar.graphics);
     },
@@ -845,6 +867,11 @@
       } else {
         this.refs.status.text = '';
       }
+      this.refs.statusBg.visible = !!this.refs.status.text;
+      if (this.refs.status.text !== this.lastStatusText) {
+        this.lastStatusText = this.refs.status.text;
+        this.layoutStatusBg();
+      }
 
       this.refs.humanInfo.text = '你' + (st.trustee && st.trustee[0] ? '（托管）' : '') + ' · ' + st.hands[0].length + ' 张';
 
@@ -867,7 +894,7 @@
 
     setEnabled: function (sp, on) {
       sp.__enabled = on;
-      sp.alpha = on ? 1 : 0.4;
+      sp.alpha = on ? 1 : 0.52;
     },
 
     // 联机模式下按服务端座位刷新玩家名
@@ -888,10 +915,13 @@
       for (var i = 0; i < this.buttons.length; i++) {
         var b = this.buttons[i];
         if (b.isDisposed) continue;
-        var over = b.__enabled !== false && g.pointer.over(b);
-        if (over !== b.__hover) {
+        var over = b.__enabled !== false && b.visible !== false && g.pointer.over(b);
+        var pressed = over && g.pointer.down;
+        var scale = pressed ? 0.96 : (over ? 1.025 : 1);
+        if (over !== b.__hover || pressed !== b.__pressed) {
           b.__hover = over;
-          g.tween(b).to({ scaleX: over ? 1.04 : 1, scaleY: over ? 1.04 : 1 }, 0.1, 'quadOut');
+          b.__pressed = pressed;
+          g.tween(b).to({ scaleX: scale, scaleY: scale }, pressed ? 0.06 : 0.12, 'quadOut');
         }
       }
       var st = this.app.state;
@@ -902,7 +932,7 @@
           if (ring.visible) ring.alpha = pulse;
         }
         if (st.turn === 0 && this.refs.playBtn.__enabled) {
-          this.refs.playBtn.alpha = 0.9 + 0.1 * Math.abs(Math.sin(g.time * 2.2));
+          this.refs.playBtn.alpha = 0.96 + 0.04 * Math.abs(Math.sin(g.time * 2.2));
         }
       }
     },
@@ -1045,7 +1075,7 @@
         gg.lineStyle();
       }, this.g.ui);
       node.x = this.cx != null ? this.cx : W / 2;
-      node.y = (this.padTop || 0) + 94;
+      node.y = (this.padTop || 0) + (this.landscape ? 94 : 136);
       this.g.text(text, {
         x: 0, y: 3, size: 15, color: 0xeaf5ef, align: 'center', baseline: 'middle', layer: node
       });

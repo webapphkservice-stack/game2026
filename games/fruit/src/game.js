@@ -250,6 +250,7 @@
     /* ---------- 帧更新 ---------- */
 
     update: function (dt) {
+      FR.UI.updateButtons();
       var s = this.state;
       if (s.phase === 'spinning' && s.chase) {
         var c = s.chase;

@@ -98,6 +98,54 @@ export interface ButtonOptions {
 
 export interface ButtonView extends Sprite {
   readonly labelText: PlayText;
+  __enabled?: boolean;
+  __hover?: boolean;
+  __pressed?: boolean;
+  __w?: number;
+  __h?: number;
+}
+
+// 按钮统一登记，由应用帧更新处理按压反馈；节点销毁后自动移出。
+const buttonViews = new Set<ButtonView>();
+
+export function updateButtonFeedback(game: PlayGame): void {
+  for (const sprite of buttonViews) {
+    if (sprite.isDisposed) {
+      buttonViews.delete(sprite);
+      continue;
+    }
+    if (sprite.__enabled === false) {
+      sprite.alpha = 0.52;
+      if (sprite.__hover || sprite.__pressed) {
+        sprite.__hover = false;
+        sprite.__pressed = false;
+        game.tween(sprite).to({ scaleX: 1, scaleY: 1 }, 0.1, 'quadOut');
+      }
+      continue;
+    }
+    if (sprite.alpha === 0.52) sprite.alpha = 1;
+    const visible = sprite.visible && (!sprite.parent || sprite.parent.visible);
+    let over = false;
+    if (visible) {
+      try {
+        // pointer 是 ui 层坐标，需减去 ui 自身的安全区位移。
+        const center = sprite.localToGlobal((sprite.__w ?? sprite.width) / 2, (sprite.__h ?? sprite.height) / 2);
+        const origin = game.ui.localToGlobal(0, 0);
+        const hw = (sprite.__w ?? sprite.width) * Math.abs(sprite.scaleX) / 2;
+        const hh = (sprite.__h ?? sprite.height) * Math.abs(sprite.scaleY) / 2;
+        const px = center.x - origin.x, py = center.y - origin.y;
+        over = Math.abs(game.pointer.x - px) <= hw && Math.abs(game.pointer.y - py) <= hh;
+      } catch {
+        over = game.pointer.over(sprite);
+      }
+    }
+    const pressed = over && game.pointer.down;
+    if (over === sprite.__hover && pressed === sprite.__pressed) continue;
+    sprite.__hover = over;
+    sprite.__pressed = pressed;
+    const scale = pressed ? 0.96 : over ? 1.025 : 1;
+    game.tween(sprite).to({ scaleX: scale, scaleY: scale }, pressed ? 0.06 : 0.12, 'quadOut');
+  }
 }
 
 export function addButton(game: PlayGame, parent: Sprite, options: ButtonOptions): ButtonView {
@@ -145,16 +193,20 @@ export function addButton(game: PlayGame, parent: Sprite, options: ButtonOptions
       baseline: 'middle',
     });
   }
-  if (disabled) {
-    sprite.alpha = 0.42;
-  } else if (onTap) {
+  const button = sprite as ButtonView;
+  button.__w = w;
+  button.__h = h;
+  button.__enabled = !disabled;
+  if (disabled) sprite.alpha = 0.52;
+  if (onTap) {
     game.onTap(sprite, () => {
-      if (sprite.isDisposed) return;
+      if (sprite.isDisposed || button.__enabled === false) return;
       game.sfx.play('click');
       onTap();
     });
   }
-  return sprite as ButtonView;
+  buttonViews.add(button);
+  return button;
 }
 
 export interface PillOptions {

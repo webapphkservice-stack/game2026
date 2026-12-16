@@ -40,6 +40,7 @@
     horses: [],      // race 13 马 {group, imgSlot, frames, plate, num, rank}
     geo: null,       // 赛道几何
     overlayNodes: [],
+    buttons: [],
     toastNode: null,
     toastUntil: 0,
     imagesReady: false,
@@ -56,6 +57,7 @@
       this.rows = [];
       this.horses = [];
       this.overlayNodes = [];
+      this.buttons = [];
       this.imagesReady = false;
       this.computeGeometry(); // 先定几何，build 时烘焙的图形才有尺寸
 
@@ -410,12 +412,57 @@
       });
       sp.__w = w;
       sp.__h = h;
+      sp.__enabled = opts.disabled !== true;
       sp.touchChildren = false;
+      if (!sp.__enabled) sp.alpha = 0.52;
       g.onTap(sp, function () {
+        if (sp.__enabled === false || sp.isDisposed) return;
         g.sfx.play('click', { volume: 0.3, pitch: 1 });
-        opts.onTap();
+        if (opts.onTap) opts.onTap();
       });
+      this.buttons.push(sp);
       return sp;
+    },
+
+    // pointer 使用 ui 层逻辑坐标；不要重复累计引擎自动添加的安全区位移。
+    isPointerOverButton: function (b) {
+      var p = this.g.pointer, x = 0, y = 0, n = b, scale = 1;
+      while (n && n !== this.g.ui) {
+        x += n.x || 0;
+        y += n.y || 0;
+        scale *= n.scaleX || 1;
+        n = n.parent;
+      }
+      if (!n) return p.over(b);
+      var hw = b.__w * scale / 2, hh = b.__h * scale / 2;
+      return p.x >= x - hw && p.x <= x + hw && p.y >= y - hh && p.y <= y + hh;
+    },
+
+    // 统一处理悬停、按下和禁用态，不改变各游戏原有点击校验。
+    updateButtons: function () {
+      var g = this.g;
+      for (var i = this.buttons.length - 1; i >= 0; i--) {
+        var b = this.buttons[i];
+        if (!b || b.isDisposed) { this.buttons.splice(i, 1); continue; }
+        if (b.__enabled === false) {
+          b.alpha = 0.52;
+          if (b.__hover || b.__pressed) {
+            b.__hover = false;
+            b.__pressed = false;
+            g.tween(b).to({ scaleX: 1, scaleY: 1 }, 0.1, 'quadOut');
+          }
+          continue;
+        }
+        if (b.alpha === 0.52) b.alpha = 1;
+        var visible = b.visible !== false && (!b.parent || b.parent.visible !== false);
+        var over = visible && this.isPointerOverButton(b);
+        var pressed = over && g.pointer.down;
+        if (over === b.__hover && pressed === b.__pressed) continue;
+        b.__hover = over;
+        b.__pressed = pressed;
+        var scale = pressed ? 0.96 : (over ? 1.025 : 1);
+        g.tween(b).to({ scaleX: scale, scaleY: scale }, pressed ? 0.06 : 0.12, 'quadOut');
+      }
     },
 
     /* ---------- 交互 ---------- */
@@ -477,14 +524,13 @@
       var s = this.app.state;
       var btn = this.refs.betBtn;
       var horse = s.race && s.pick ? s.race.horses[s.pick - 1] : null;
+      btn.__enabled = !!horse && s.phase === 'lobby';
       if (horse) {
         btn.label.text = '下注 ' + s.amount + ' 金币 → ' + horse.name;
         btn.label.color = 0x241a08;
-        btn.alpha = 1;
       } else {
         btn.label.text = '选择一匹马';
         btn.label.color = 0x776a4a;
-        btn.alpha = 0.85;
       }
     },
 
@@ -524,7 +570,7 @@
       var portrait = !this.landscape;
       var sf = this.g.safe || { x: 0, y: 0, width: W, height: H };
       // 引擎按安全区原点平移画面：安全区 x 可能为负（横屏/刘海机），布局以安全区矩形为准
-      var padL = sf.x, padT = sf.y;
+      var padL = Math.max(0, sf.x), padT = Math.max(0, sf.y);
       var padR = W - sf.x - sf.width;
       var padB = H - sf.y - sf.height;
       this.padBottom = padB;
@@ -650,6 +696,7 @@
     /* ---------- 每帧 ---------- */
 
     update: function (dt) {
+      this.updateButtons();
       var s = this.app.state;
       if ((s.phase === 'racing') && s.anim && this.geo) {
         var geo = this.geo;

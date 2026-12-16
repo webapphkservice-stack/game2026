@@ -128,6 +128,7 @@
     litIdx: -1,
     litSet: null,
     overlayNodes: [],
+    buttons: [],
     toastNode: null,
     toastUntil: 0,
 
@@ -142,6 +143,7 @@
       this.cells = [];
       this.rows = [];
       this.overlayNodes = [];
+      this.buttons = [];
       this.litIdx = -1;
       this.litSet = null;
 
@@ -282,6 +284,8 @@
       }, layer || g.ui);
       btn.touchChildren = false;
       btn.__w = w; btn.__h = h; btn.__opts = opts;
+      btn.__enabled = opts.disabled !== true;
+      if (!btn.__enabled) btn.alpha = 0.52;
       var t = g.text(label, {
         x: 0, y: 0, size: opts.size || 15, color: opts.color || C.text,
         align: 'center', baseline: 'middle', bold: !!opts.bold, layer: btn
@@ -289,10 +293,52 @@
       btn.label = t;
       var self = this;
       g.onTap(btn, function () {
+        if (btn.__enabled === false || btn.isDisposed) return;
         if (opts.onTap) { opts.onTap(); }
         if (self.g.sfx) self.g.sfx.play('click', { volume: 0.4 });
       });
+      this.buttons.push(btn);
       return btn;
+    },
+
+    isPointerOverButton: function (b) {
+      var p = this.g.pointer, x = 0, y = 0, n = b, scale = 1;
+      while (n && n !== this.g.ui) {
+        x += n.x || 0;
+        y += n.y || 0;
+        scale *= n.scaleX || 1;
+        n = n.parent;
+      }
+      if (!n) return p.over(b);
+      var hw = b.__w * scale / 2, hh = b.__h * scale / 2;
+      return p.x >= x - hw && p.x <= x + hw && p.y >= y - hh && p.y <= y + hh;
+    },
+
+    // 按压反馈只改变缩放/透明度，不重绘按钮，避免覆盖筹码选中态。
+    updateButtons: function () {
+      var g = this.g;
+      for (var i = this.buttons.length - 1; i >= 0; i--) {
+        var b = this.buttons[i];
+        if (!b || b.isDisposed) { this.buttons.splice(i, 1); continue; }
+        if (b.__enabled === false) {
+          b.alpha = 0.52;
+          if (b.__hover || b.__pressed) {
+            b.__hover = false;
+            b.__pressed = false;
+            g.tween(b).to({ scaleX: 1, scaleY: 1 }, 0.1, 'quadOut');
+          }
+          continue;
+        }
+        if (b.alpha === 0.52) b.alpha = 1;
+        var visible = b.visible !== false && (!b.parent || b.parent.visible !== false);
+        var over = visible && this.isPointerOverButton(b);
+        var pressed = over && g.pointer.down;
+        if (over === b.__hover && pressed === b.__pressed) continue;
+        b.__hover = over;
+        b.__pressed = pressed;
+        var scale = pressed ? 0.96 : (over ? 1.025 : 1);
+        g.tween(b).to({ scaleX: scale, scaleY: scale }, pressed ? 0.06 : 0.12, 'quadOut');
+      }
     },
 
     /* ---------- 布局 ---------- */
@@ -305,8 +351,8 @@
       var portrait = !this.landscape;
       // 安全区：刘海屏顶部/底部留白，避免顶栏与底部按钮被系统栏遮挡
       var sf = this.g.safe || null;
-      var padL = sf ? sf.x : 0;
-      var padT = sf ? sf.y : 0;
+      var padL = sf ? Math.max(0, sf.x) : 0;
+      var padT = sf ? Math.max(0, sf.y) : 0;
       var padR = sf ? W - sf.x - sf.width : 0;
       var padB = sf ? H - sf.y - sf.height : 0;
       this.usableW = W - padL - padR;
@@ -411,9 +457,15 @@
       this.refs.chipBtns[1].x = padL + this.usableW * 0.4; this.refs.chipBtns[1].y = py;
       this.refs.chipBtns[2].x = padL + this.usableW * 0.6; this.refs.chipBtns[2].y = py;
       this.refs.addAllBtn.x = padL + this.usableW * 0.83; this.refs.addAllBtn.y = py;
-      this.refs.maxBtn.x = padL + this.usableW * 0.25; this.refs.maxBtn.y = py + 62;
-      this.refs.clearBtn.x = padL + this.usableW * 0.55; this.refs.clearBtn.y = py + 62;
-      this.refs.startBtn.x = Math.min(padL + this.usableW * 0.85, padL + this.usableW - 110); this.refs.startBtn.y = py + 62;
+      // 底部三键按实际宽度居中，避免窄屏“清空”和“开始”互相覆盖。
+      var gap2 = 14;
+      var widths = [this.refs.maxBtn.__w, this.refs.clearBtn.__w, this.refs.startBtn.__w];
+      var total3 = widths[0] + widths[1] + widths[2] + gap2 * 2;
+      var x3 = this.cx - total3 / 2;
+      this.refs.maxBtn.x = x3 + widths[0] / 2;
+      this.refs.clearBtn.x = x3 + widths[0] + gap2 + widths[1] / 2;
+      this.refs.startBtn.x = x3 + widths[0] + widths[1] + gap2 * 2 + widths[2] / 2;
+      this.refs.maxBtn.y = this.refs.clearBtn.y = this.refs.startBtn.y = py + 62;
     },
 
     redrawRow: function (rr, w, h) {
@@ -487,11 +539,16 @@
         btn.graphics.lineStyle(1.4, on ? 0xffe9a8 : 0x4a3f6b, 0.9).drawRoundRect(-btn.__w / 2, -btn.__h / 2, btn.__w, btn.__h, 10);
         btn.graphics.lineStyle();
       }
+      var canBet = this.app.canBet();
       this.refs.addAllBtn.label.text = '每种+' + s.chip;
       var total = this.app.betTotal();
       this.refs.startBtn.label.text = '开始 · ' + total;
       var idle = s.phase === 'idle';
-      this.refs.startBtn.alpha = idle ? 1 : 0.55;
+      this.refs.startBtn.__enabled = idle && this.app.wsOpen;
+      this.refs.addAllBtn.__enabled = canBet;
+      this.refs.maxBtn.__enabled = canBet;
+      this.refs.clearBtn.__enabled = canBet;
+      for (var j = 0; j < this.refs.chipBtns.length; j++) this.refs.chipBtns[j].__enabled = canBet;
       this.refs.panelLayer.alpha = idle ? 1 : 0.75;
 
       var status = '连接中…';

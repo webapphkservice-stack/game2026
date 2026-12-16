@@ -59,6 +59,7 @@
     menuLevelChips: null,
     menuBetChips: null,
     refs: {},
+    buttons: [],
     toastNode: null,
     toastUntil: 0,
 
@@ -72,6 +73,7 @@
       this.cellSprite = new Array(90);
       for (var i = 0; i < 90; i++) this.cellSprite[i] = null;
       this.overlayNodes = [];
+      this.buttons = [];
       this.refs = {};
 
       this.buildBackground();
@@ -180,12 +182,56 @@
       });
       sp.__w = w;
       sp.__h = h;
+      sp.__enabled = opts.disabled !== true;
       sp.touchChildren = false;
+      if (!sp.__enabled) sp.alpha = 0.52;
       g.onTap(sp, function () {
+        if (sp.__enabled === false || sp.isDisposed) return;
         g.sfx.play('click', { volume: 0.3, pitch: 1 });
-        opts.onTap();
+        if (opts.onTap) opts.onTap();
       });
+      this.buttons.push(sp);
       return sp;
+    },
+
+    isPointerOverButton: function (b) {
+      var p = this.g.pointer, x = 0, y = 0, n = b, scale = 1;
+      while (n && n !== this.g.ui) {
+        x += n.x || 0;
+        y += n.y || 0;
+        scale *= n.scaleX || 1;
+        n = n.parent;
+      }
+      if (!n) return p.over(b);
+      var hw = b.__w * scale / 2, hh = b.__h * scale / 2;
+      return p.x >= x - hw && p.x <= x + hw && p.y >= y - hh && p.y <= y + hh;
+    },
+
+    // 菜单与牌桌按钮共用按压反馈；缩放中心为按钮中心。
+    updateButtons: function () {
+      var g = this.g;
+      for (var i = this.buttons.length - 1; i >= 0; i--) {
+        var b = this.buttons[i];
+        if (!b || b.isDisposed) { this.buttons.splice(i, 1); continue; }
+        if (b.__enabled === false) {
+          b.alpha = 0.52;
+          if (b.__hover || b.__pressed) {
+            b.__hover = false;
+            b.__pressed = false;
+            g.tween(b).to({ scaleX: 1, scaleY: 1 }, 0.1, 'quadOut');
+          }
+          continue;
+        }
+        if (b.alpha === 0.52) b.alpha = 1;
+        var visible = b.visible !== false && (!b.parent || b.parent.visible !== false);
+        var over = visible && this.isPointerOverButton(b);
+        var pressed = over && g.pointer.down;
+        if (over === b.__hover && pressed === b.__pressed) continue;
+        b.__hover = over;
+        b.__pressed = pressed;
+        var scale = pressed ? 0.96 : (over ? 1.025 : 1);
+        g.tween(b).to({ scaleX: scale, scaleY: scale }, pressed ? 0.06 : 0.12, 'quadOut');
+      }
     },
 
     makeChip: function (label, w, h, layer, onTap) {
@@ -365,8 +411,8 @@
       this.landscape = this.W / this.H > 1.02;
       var W = this.W, H = this.H;
       var sf = this.g.safe || { x: 0, y: 0, width: W, height: H };
-      this.padL = sf.x;
-      this.padT = sf.y;
+      this.padL = Math.max(0, sf.x);
+      this.padT = Math.max(0, sf.y);
       this.padR = W - sf.x - sf.width;
       this.padB = H - sf.y - sf.height;
       this.usableW = W - sf.x - this.padR;
@@ -802,6 +848,7 @@
     /* ---------- 每帧 ---------- */
 
     update: function (dt) {
+      this.updateButtons();
       var a = this.anim;
       if (a) {
         a.t += dt;

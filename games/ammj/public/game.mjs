@@ -200,7 +200,7 @@ function buildUI() {
   game.text('NMJL 牌型卡 · Joker 百搭 · 查尔斯顿换牌', { x: contentBox().cx, y: 152, size: 18, color: C.dim, align: 'center', layer: lobby });
   game.text('大厅房间（点击加入）', { x: contentBox().cx, y: 224, size: 16, color: C.dim, align: 'center', layer: lobby });
   const ly = isPortraitUI ? [H - 420, H - 330, H - 240] : [580, 580, 580];
-  const lx = isPortraitUI ? contentBox().cx - 130 : null;
+  const lx = null; // game.button 的 x 是中心坐标；竖屏也由 contentBox().cx 居中。
   game.button('返回大厅', { x: lx ?? 150, y: ly[0], width: 260, height: 56, color: C.btnDark, size: 18, layer: lobby }, () => { location.href = '/'; });
   const refresh = game.button('刷新列表', { x: lx ?? 360, y: ly[1], width: 260, height: 56, color: C.btnDark, size: 18, layer: lobby }, () => send({ t: 'list' }));
   const create = game.button('创建房间', { x: lx ?? 640, y: ly[2], width: 260, height: 62, color: C.btn, size: 22, layer: lobby }, () => send({ t: 'create', name: myNick() }));
@@ -214,13 +214,13 @@ function buildUI() {
   wait.visible = false;
   game.text('房间已创建', { x: contentBox().cx, y: 84, size: 26, color: C.dim, align: 'center', layer: wait });
   ui.waitCode = game.text('#0000', { x: contentBox().cx, y: 130, size: 72, color: C.gold, align: 'center', bold: true, layer: wait });
-  game.button('复制邀请链接', { x: contentBox().cx - 110, y: isPortraitUI ? 250 : 246, width: 220, height: 48, color: C.btnDark, size: 16, layer: wait }, () => {
+  game.button('复制邀请链接', { x: contentBox().cx, y: isPortraitUI ? 250 : 246, width: 220, height: 48, color: C.btnDark, size: 16, layer: wait }, () => {
     const link = `${location.origin}?room=${roomInfo?.id || ''}`;
     navigator.clipboard?.writeText(link).then(() => game.toast('链接已复制，发给好友即可加入')).catch(() => game.toast(link));
   });
-  ui.waitAddAI = game.button('＋ 添加电脑玩家', { x: contentBox().cx - (isPortraitUI ? 135 : 150), y: isPortraitUI ? H - 360 : 520, width: 250, height: 60, color: C.btnDark, size: 18, layer: wait }, () => send({ t: 'addAI' }));
-  ui.waitStart = game.button('开始游戏', { x: contentBox().cx - (isPortraitUI ? 135 : -190), y: isPortraitUI ? H - 280 : 520, width: 250, height: 60, color: C.btn, size: 20, layer: wait }, () => send({ t: 'start' }));
-  game.button('退出房间', { x: contentBox().cx - 100, y: isPortraitUI ? H - 190 : 614, width: 200, height: 48, color: C.btnDanger, size: 16, layer: wait }, () => leaveRoom());
+  ui.waitAddAI = game.button('＋ 添加电脑玩家', { x: isPortraitUI ? contentBox().cx : contentBox().cx - 150, y: isPortraitUI ? H - 360 : 520, width: 250, height: 60, color: C.btnDark, size: 18, layer: wait }, () => send({ t: 'addAI' }));
+  ui.waitStart = game.button('开始游戏', { x: isPortraitUI ? contentBox().cx : contentBox().cx + 190, y: isPortraitUI ? H - 280 : 520, width: 250, height: 60, color: C.btn, size: 20, layer: wait }, () => send({ t: 'start' }));
+  game.button('退出房间', { x: contentBox().cx, y: isPortraitUI ? H - 146 : 614, width: 200, height: 48, color: C.btnDanger, size: 16, layer: wait }, () => leaveRoom());
   ui.waitMsg = game.text('', { x: contentBox().cx, y: isPortraitUI ? H - 230 : 578, size: 15, color: C.dim, align: 'center', layer: wait });
   ui.wait = wait;
 
@@ -236,7 +236,7 @@ function buildUI() {
   bg.x = 20; bg.y = 12;
   ui.tRoom = game.text('', { x: 34, y: 24, size: 16, color: C.gold, align: 'left', layer: table });
   ui.tWall = game.text('', { x: 34, y: 50, size: 14, color: C.dim, align: 'left', layer: table });
-  ui.tEvent = game.text('', { x: contentBox().cx, y: 16, size: 15, color: C.gold, align: 'center', layer: table });
+  ui.tEvent = game.text('', { x: contentBox().cx, y: isPortraitUI ? 102 : 16, size: isPortraitUI ? 13 : 15, color: C.gold, align: 'center', layer: table });
   game.button('大厅', { x: contentBox().r - 144, y: 38, width: 76, height: 40, color: C.btnDark, size: 14, layer: table }, async () => {
     if (await game.confirm('离开对局并返回游戏大厅？', { yes: '返回大厅', no: '继续游戏' })) location.href = '/';
   });
@@ -272,12 +272,12 @@ function buildUI() {
   // 对手信息（0=右 1=上 2=左）
   ui.pName = [];
   ui.pScore = [];
-  const pos = [[contentBox().r - 70, isPortraitUI ? 330 : 214, 'right'], [contentBox().cx, 38, 'center'], [contentBox().l + 70, isPortraitUI ? 330 : 214, 'left']];
+  const pos = [[contentBox().r - 70, isPortraitUI ? 330 : 214, 'right'], [contentBox().cx, isPortraitUI ? 132 : 38, 'center'], [contentBox().l + 70, isPortraitUI ? 330 : 214, 'left']];
   for (const [px, py, al] of pos) {
     ui.pName.push(game.text('', { x: px, y: py, size: 17, color: C.white, align: al, layer: table }));
-    ui.pScore.push(game.text('', { x: px, y: py + 24, size: 14, color: C.dim, align: al, layer: table }));
+    ui.pScore.push(game.text('', { x: px, y: py + (isPortraitUI && al === 'center' ? 21 : 24), size: isPortraitUI && al === 'center' ? 12 : 14, color: C.dim, align: al, layer: table }));
   }
-  ui.tHint = game.text('', { x: contentBox().cx, y: isPortraitUI ? H - 250 : 555, size: 16, color: C.gold, align: 'center', layer: table });
+  ui.tHint = game.text('', { x: contentBox().cx, y: isPortraitUI ? H - 226 - bottomInset() : 555, size: 16, color: C.gold, align: 'center', layer: table });
   ui.table = table;
 }
 
@@ -371,17 +371,18 @@ function renderWait() {
   const slotMargin = isPortraitUI ? 16 : 80;
   const slotW = Math.min(200, (contentBox().w - slotMargin * 2 - slotGap * 3) / 4);
   const slotsW = slotW * 4 + slotGap * 3;
-  roomInfo.players.forEach((p, i) => {
+  for (let i = 0; i < 4; i++) {
+    const p = roomInfo.players[i];
     const bx = contentBox().l + (contentBox().w - slotsW) / 2 + i * (slotW + slotGap);
-    const filled = i < roomInfo.players.length;
+    const filled = !!p;
     const b = panelBox(bx, dyn_waitSlotY, slotW, 90, filled ? C.panel : 0x0d2817, 1, 12, ui.wait);
     dyn.waitSlots.push(b);
     const label = filled ? (p.isAI ? '🤖 ' : '') + p.name + (p.online ? '' : ' (离开)') : '空位';
-    dyn.waitSlots.push(game.text(label, { x: bx + slotcontentBox().cx, y: dyn_waitSlotY + 45, size: isPortraitUI ? 14 : 18, color: filled ? C.white : 0x55705f, align: 'center', baseline: 'middle', layer: ui.wait }));
+    dyn.waitSlots.push(game.text(label, { x: bx + slotW / 2, y: dyn_waitSlotY + 45, size: isPortraitUI ? 14 : 18, color: filled ? C.white : 0x55705f, align: 'center', baseline: 'middle', layer: ui.wait }));
     if (i === roomInfo.host && filled) {
       dyn.waitSlots.push(game.text('👑', { x: bx + 20, y: dyn_waitSlotY + 45, size: 18, align: 'center', baseline: 'middle', layer: ui.wait }));
     }
-  });
+  }
 }
 
 // ---------- 对局渲染 ----------
@@ -409,7 +410,7 @@ function renderSnap(s) {
     const dm = last.match(/打出\s*(\S+)/);
     if (dm) speakTile(dm[1]);
   }
-  ui.tRoom.text = `房间 #${roomInfo?.id || ''}　第 ${s.round} 局`;
+  ui.tRoom.text = isPortraitUI ? `#${roomInfo?.id || ''} · 第${s.round}局` : `房间 #${roomInfo?.id || ''}　第 ${s.round} 局`;
   ui.tWall.text = `余牌 ${s.wall} 张`;
 
   // 三个对手信息
@@ -439,7 +440,7 @@ function renderSnap(s) {
     for (let i = 0; i < cnt; i++) {
       const b = makeBack(bw, bh);
       b.x = contentBox().cx - (cnt * (bw + bgap) - bgap) / 2 + i * (bw + bgap);
-      b.y = 84;
+      b.y = isPortraitUI ? 190 : 84;
       dyn.backs[1].push(b);
     }
     // 左右对手牌背
@@ -538,7 +539,7 @@ function renderSnap(s) {
   if (meldsKey !== meldsSig) {
     meldsSig = meldsKey;
     renderMelds(dyn.melds[0], 30, isPortraitUI ? H - 320 - bottomInset() : 478, s.melds[mySeat], false, 0);
-    renderMelds(dyn.melds[2], 0, 126, s.melds[topSeat], true, 0);
+    renderMelds(dyn.melds[2], 0, isPortraitUI ? 236 : 126, s.melds[topSeat], true, 0);
     renderMelds(dyn.melds[3], 24, isPortraitUI ? H - 530 - bottomInset() : 150, s.melds[leftSeat], false, 0);
     renderMelds(dyn.melds[1], 0, isPortraitUI ? H - 530 - bottomInset() : 150, s.melds[rightSeat], false, contentBox().r - 24);
   }
@@ -572,6 +573,7 @@ function renderMelds(arr, x, y, melds, alignCenter, rightX) {
 
 function renderActions(s) {
   clearAll(dyn.actionBtns);
+  if (isPortraitUI) ui.tHint.y = H - 226 - bottomInset();
   const o = s.yourOptions;
   const btns = [];
   const addBtn = (label, color, cb) => btns.push({ label, color, cb });
@@ -597,7 +599,7 @@ function renderActions(s) {
     ui.tHint.x = contentBox().cx;
   } else if (o.kind === 'respond') {
     ui.tHint.text = `${s.names[o.from]} 打出 ${tileName(o.tile)}`;
-    ui.tHint.x = 260;
+    ui.tHint.x = contentBox().cx;
     if (o.hu) addBtn('胡', 0xc0392b, () => send({ t: 'respond', a: 'hu' }));
     if (o.gang) addBtn('杠 ' + tileName(o.tile), 0x2874a6, () => send({ t: 'respond', a: 'gang' }));
     if (o.quint) addBtn('昆 ' + tileName(o.tile), 0x2874a6, () => send({ t: 'respond', a: 'quint' }));
@@ -605,7 +607,7 @@ function renderActions(s) {
     addBtn('过', 0x555f58, () => send({ t: 'respond', a: 'pass' }));
   } else if (o.kind === 'turn') {
     ui.tHint.text = '轮到你出牌';
-    ui.tHint.x = 260;
+    ui.tHint.x = contentBox().cx;
     if (o.hu) addBtn('Mah Jongg！', 0xc0392b, () => send({ t: 'turnact', a: 'hu' }));
     for (const t of (o.bugang || [])) addBtn('补杠 ' + tileName(t), 0x2874a6, () => send({ t: 'turnact', a: 'bugang', tile: t }));
     for (const t of (o.angang || [])) addBtn('暗杠 ' + tileName(t), 0x2874a6, () => send({ t: 'turnact', a: 'angang', tile: t }));
@@ -616,12 +618,30 @@ function renderActions(s) {
     ui.tHint.text = '轮到你出牌：点选一张牌，再点一次打出';
     ui.tHint.x = contentBox().cx;
   }
-  const bw = 130, bh = 56, gap = 14;
-  const totalW = btns.length * bw + (btns.length - 1) * gap;
+  const bw = isPortraitUI ? 120 : 130, bh = 56, gap = isPortraitUI ? 10 : 14;
+  const perRow = Math.max(1, Math.floor((contentBox().w - 24 + gap) / (bw + gap)));
+  const rows = Math.ceil(btns.length / perRow);
+  const baseY = isPortraitUI ? H - 310 - bottomInset() : 545;
+  if (isPortraitUI) {
+    const normalMeldY = H - 320 - bottomInset();
+    const actionTop = baseY - (rows - 1) * (bh + gap) - bh / 2;
+    const meldY = btns.length ? actionTop - 96 : normalMeldY;
+    const shift = meldY - normalMeldY;
+    for (const n of dyn.melds[0]) {
+      n.y -= n.__actionShift || 0;
+      n.y += shift;
+      n.__actionShift = shift;
+    }
+    if (btns.length) ui.tHint.y = actionTop - 24;
+  }
   btns.forEach((b, i) => {
+    const row = Math.floor(i / perRow);
+    const rowN = Math.min(perRow, btns.length - row * perRow);
+    const rowW = rowN * (bw + gap) - gap;
+    const x = contentBox().cx - rowW / 2 + (i % perRow) * (bw + gap) + bw / 2;
+    const y = baseY - (rows - 1 - row) * (bh + gap);
     const btn = game.button(b.label, {
-      x: contentBox().cx + totalcontentBox().cx - bw / 2 - i * (bw + gap),
-      y: isPortraitUI ? H - 310 : 545, width: bw, height: bh, color: b.color, size: 18,
+      x, y, width: bw, height: bh, color: b.color, size: isPortraitUI ? 16 : 18,
     }, b.cb);
     dyn.actionBtns.push(btn);
   });
@@ -637,38 +657,43 @@ function renderOver(detail) {
     gr.beginFill(0x000000, 0.55).drawRect(0, 0, W, H).endFill();
   }, g);
   shade.x = 0; shade.y = 0;
-  const oy = isPortraitUI ? 300 : 104;
-  const p = panelBox(contentBox().cx - 290, oy, 580, 450, C.panel, 0.98, 16);
+  const oy = isPortraitUI ? 250 : 104;
+  const pw = isPortraitUI ? contentBox().w - 32 : 580;
+  const ph = isPortraitUI ? 486 : 450;
+  const px = contentBox().cx - pw / 2;
+  const p = panelBox(px, oy, pw, ph, C.panel, 0.98, 16);
   g.addChild(p);
   dyn.overKids.push(game.text('本局结算', { x: contentBox().cx, y: oy + 34, size: 30, color: C.gold, align: 'center', layer: g }));
   detail.forEach((d, i) => {
-    const y = oy + 104 + i * 64;
+    const y = oy + (isPortraitUI ? 96 : 104) + i * (isPortraitUI ? 80 : 64);
     const tags = d.hu ? (d.hu.zimo ? '自摸' : '接炮') + ' · ' + (d.hu.tags.join(' ') || '平胡') : (d.huazhu ? '花猪' : '未胡');
     dyn.overKids.push(game.text(
       `${d.name}${d.isAI ? ' 🤖' : ''}`,
-      { x: contentBox().cx - 240, y: y, size: 18, color: C.white, align: 'left', layer: g }));
+      { x: px + 18, y, size: isPortraitUI ? 16 : 18, color: C.white, align: 'left', layer: g }));
     dyn.overKids.push(game.text(
       `本局 ${d.score >= 0 ? '+' : ''}${d.score}`,
-      { x: contentBox().cx, y: y, size: 18, color: d.score >= 0 ? 0x9fe6a0 : 0xf0a0a0, align: 'center', layer: g }));
+      { x: isPortraitUI ? px + pw - 18 : contentBox().cx, y, size: 18, color: d.score >= 0 ? 0x9fe6a0 : 0xf0a0a0, align: isPortraitUI ? 'right' : 'center', layer: g }));
     dyn.overKids.push(game.text(
       `总分 ${d.total}`,
-      { x: contentBox().cx + 130, y: y, size: 18, color: C.dim, align: 'center', layer: g }));
+      { x: isPortraitUI ? px + 18 : contentBox().cx + 130, y: isPortraitUI ? y + 25 : y, size: isPortraitUI ? 13 : 18, color: C.dim, align: isPortraitUI ? 'left' : 'center', layer: g }));
     if (d.coin != null) {
       dyn.overKids.push(game.text(
         `金币 ${d.coin >= 0 ? '+' : ''}${d.coin}`,
-        { x: contentBox().cx + 200, y: y, size: 18, color: d.coin >= 0 ? 0xffd97a : 0xf0a0a0, align: 'center', layer: g }));
+        { x: isPortraitUI ? px + pw - 18 : contentBox().cx + 200, y: isPortraitUI ? y + 25 : y, size: isPortraitUI ? 13 : 18, color: d.coin >= 0 ? 0xffd97a : 0xf0a0a0, align: isPortraitUI ? 'right' : 'center', layer: g }));
     }
     dyn.overKids.push(game.text(
       tags,
-      { x: contentBox().cx + 300, y: y, size: 14, color: C.gold, align: 'right', layer: g }));
+      { x: isPortraitUI ? px + 18 : contentBox().cx + 300, y: isPortraitUI ? y + 48 : y, size: isPortraitUI ? 12 : 14, color: C.gold, align: isPortraitUI ? 'left' : 'right', layer: g }));
   });
   const isHost = roomInfo && roomInfo.host === mySeat;
+  const btnY = oy + ph - 58;
   if (isHost) {
-    dyn.overKids.push(game.button('再来一局', { x: contentBox().cx - 110, y: oy + 388, width: 200, height: 56, color: C.btn, size: 18, layer: g }, () => send({ t: 'restart' })));
+    dyn.overKids.push(game.button('再来一局', { x: contentBox().cx - (isPortraitUI ? 105 : 110), y: btnY, width: isPortraitUI ? 170 : 200, height: 56, color: C.btn, size: 18, layer: g }, () => send({ t: 'restart' })));
+    dyn.overKids.push(game.button('返回大厅', { x: contentBox().cx + (isPortraitUI ? 95 : 110), y: btnY, width: isPortraitUI ? 150 : 160, height: 56, color: C.btnDanger, size: 16, layer: g }, () => leaveRoom()));
   } else {
-    dyn.overKids.push(game.text('等待房主开始下一局…', { x: contentBox().cx + 130, y: oy + 404, size: 15, color: C.dim, align: 'center', layer: g }));
+    dyn.overKids.push(game.text('等待房主开始下一局…', { x: contentBox().cx, y: oy + ph - 102, size: 15, color: C.dim, align: 'center', layer: g }));
+    dyn.overKids.push(game.button('返回大厅', { x: contentBox().cx, y: btnY, width: 200, height: 56, color: C.btnDanger, size: 16, layer: g }, () => leaveRoom()));
   }
-  dyn.overKids.push(game.button('返回大厅', { x: contentBox().cx + 110, y: oy + 388, width: 160, height: 56, color: C.btnDanger, size: 16, layer: g }, () => leaveRoom()));
 }
 
 // ---------- 网络 ----------

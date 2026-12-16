@@ -387,8 +387,8 @@
       this.landscape = this.W / this.H > 1.02;
       var W = this.W, H = this.H;
       var sf = this.g.safe || { x: 0, y: 0, width: W, height: H };
-      this.padL = sf.x;
-      this.padT = sf.y;
+      this.padL = Math.max(0, sf.x);
+      this.padT = Math.max(0, sf.y);
       this.padR = W - sf.x - sf.width;
       this.padB = H - sf.y - sf.height;
       this.usableW = W - sf.x - this.padR;
@@ -575,6 +575,7 @@
       if (root) {
         root.x = this.cx;
         root.y = this.H / 2;
+        this.g.toFront(root);
       }
     },
 

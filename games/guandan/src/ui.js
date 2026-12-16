@@ -461,7 +461,7 @@
 
     /* ---------- 布局 ---------- */
 
-    tableCy: function () { return this.H * 0.47; },
+    tableCy: function () { return this.H * (this.landscape ? 0.47 : 0.505); },
     tableRx: function () { return Math.min(this.W * 0.43, 560); },
     tableRy: function () {
       if (this.landscape) return Math.min(this.H * 0.30, 300);
@@ -550,8 +550,8 @@
       var sf = g.safe || { x: 0, y: 0, width: W, height: H };
       this.layoutKey = [g.orientation, W, H, sf.x, sf.y, sf.width, sf.height].join(':');
       // 引擎按安全区原点平移画面：安全区 x 可能为负（横屏/刘海机），布局需以安全区矩形为准
-      var padL = sf.x;
-      var padT = sf.y;
+      var padL = Math.max(0, sf.x);
+      var padT = Math.max(0, sf.y);
       var padR = W - sf.x - sf.width;
       this.padLeft = padL;
       this.padRight = padR;
@@ -570,18 +570,22 @@
       // 顶栏
       this.refs.bar.graphics.clear();
       this.redrawBar();
-      this.refs.title.x = padL + 34; this.refs.title.y = padT + 15;
-      this.refs.round.x = padL + 108; this.refs.round.y = padT + 21;
-      this.refs.badge.x = padL + 204; this.refs.badge.y = padT + 28;
+      var topCompact = !this.landscape;
+      var btnY = padT + (topCompact ? 80 : 37);
+      var rightX = W - padR - 26 - (topCompact ? 0 : 38);
+      this.refs.title.x = padL + 30; this.refs.title.y = padT + (topCompact ? 10 : 15);
+      this.refs.round.x = padL + (topCompact ? 104 : 108); this.refs.round.y = padT + (topCompact ? 17 : 21);
+      this.refs.badge.x = padL + (topCompact ? 184 : 204); this.refs.badge.y = padT + (topCompact ? 25 : 28);
+      this.refs.badge.scaleX = this.refs.badge.scaleY = topCompact ? 0.72 : 1;
       this.refs.badgeText.x = 0; this.refs.badgeText.y = 0;
-      this.refs.teams.x = padL + 34; this.refs.teams.y = padT + 42;
-      this.refs.wild.x = padL + 200; this.refs.wild.y = padT + 42;
-      this.refs.restartBtn.x = W - padR - 26 - 38; this.refs.restartBtn.y = padT + 37;
-      this.refs.rulesBtn.x = W - padR - 26 - 76 - 8 - 38; this.refs.rulesBtn.y = padT + 37;
-      this.refs.lobbyBtn.x = W - padR - 26 - 76 - 8 - 76 - 8 - 38; this.refs.lobbyBtn.y = padT + 37;
-      this.refs.trusteeOffBtn.x = W - padR - 26 - 38 - 84 * 3; this.refs.trusteeOffBtn.y = padT + 37;
-      this.refs.trusteeOnBtn.x = W - padR - 26 - 38 - 84 * 3; this.refs.trusteeOnBtn.y = padT + 37;
-      if (this.toastNode) { this.toastNode.x = this.cx; this.toastNode.y = padT + 94; }
+      this.refs.teams.x = padL + 30; this.refs.teams.y = padT + (topCompact ? 48 : 42);
+      this.refs.wild.x = padL + (topCompact ? 150 : 200); this.refs.wild.y = padT + (topCompact ? 48 : 42);
+      this.refs.restartBtn.x = rightX - (topCompact ? 39 : 0); this.refs.restartBtn.y = btnY;
+      this.refs.rulesBtn.x = rightX - 84 - (topCompact ? 39 : 0); this.refs.rulesBtn.y = btnY;
+      this.refs.lobbyBtn.x = rightX - 168 - (topCompact ? 39 : 0); this.refs.lobbyBtn.y = btnY;
+      this.refs.trusteeOffBtn.x = rightX - 252 - (topCompact ? 39 : 0); this.refs.trusteeOffBtn.y = btnY;
+      this.refs.trusteeOnBtn.x = rightX - 252 - (topCompact ? 39 : 0); this.refs.trusteeOnBtn.y = btnY;
+      if (this.toastNode) { this.toastNode.x = this.cx; this.toastNode.y = padT + (topCompact ? 136 : 94); }
 
       // 对手
       var sideX = Math.max(80, this.usableW / 2 - this.tableRx() * 0.98);
@@ -661,10 +665,11 @@
 
     redrawBar: function () {
       var W = this.W;
+      var barH = this.landscape ? 54 : 98;
       (function (gg) {
-        gg.beginFill(0x000000, 0.3).drawRoundRect(12, 13, W - 24, 54, 14).endFill();
-        gg.beginFill(0x061d19, 0.84).drawRoundRect(12, 10, W - 24, 54, 14).endFill();
-        gg.lineStyle(1.2, 0x2a5a4d, 0.9).drawRoundRect(12, 10, W - 24, 54, 14);
+        gg.beginFill(0x000000, 0.3).drawRoundRect(12, 13, W - 24, barH, 14).endFill();
+        gg.beginFill(0x061d19, 0.84).drawRoundRect(12, 10, W - 24, barH, 14).endFill();
+        gg.lineStyle(1.2, 0x2a5a4d, 0.9).drawRoundRect(12, 10, W - 24, barH, 14);
         gg.lineStyle();
       })(this.refs.bar.graphics);
     },
@@ -872,7 +877,7 @@
 
     setEnabled: function (sp, on) {
       sp.__enabled = on;
-      sp.alpha = on ? 1 : 0.4;
+      sp.alpha = on ? 1 : 0.52;
     },
 
     // 联机模式下按服务端座位刷新玩家名
@@ -893,10 +898,13 @@
       for (var i = 0; i < this.buttons.length; i++) {
         var b = this.buttons[i];
         if (b.isDisposed) continue;
-        var over = b.__enabled !== false && g.pointer.over(b);
-        if (over !== b.__hover) {
+        var over = b.__enabled !== false && b.visible !== false && g.pointer.over(b);
+        var pressed = over && g.pointer.down;
+        var scale = pressed ? 0.96 : (over ? 1.025 : 1);
+        if (over !== b.__hover || pressed !== b.__pressed) {
           b.__hover = over;
-          g.tween(b).to({ scaleX: over ? 1.04 : 1, scaleY: over ? 1.04 : 1 }, 0.1, 'quadOut');
+          b.__pressed = pressed;
+          g.tween(b).to({ scaleX: scale, scaleY: scale }, pressed ? 0.06 : 0.12, 'quadOut');
         }
       }
       // 当前行动者的头像光圈呼吸
@@ -908,7 +916,7 @@
           if (ring.visible) ring.alpha = pulse;
         }
         if (st.turn === 0 && this.refs.playBtn.__enabled) {
-          this.refs.playBtn.alpha = 0.9 + 0.1 * Math.abs(Math.sin(g.time * 2.2));
+          this.refs.playBtn.alpha = 0.96 + 0.04 * Math.abs(Math.sin(g.time * 2.2));
         }
       }
     },
