@@ -68,6 +68,46 @@ function clearAll(list) {
   list.length = 0;
 }
 
+function bindButtonFeedback(btn, w, h) {
+  if (!btn) return btn;
+  btn.__w = w;
+  btn.__h = h;
+  uiButtons.add(btn);
+  return btn;
+}
+
+function uiButton(label, opts, onTap) {
+  const btn = game.button(label, opts, onTap);
+  return bindButtonFeedback(btn, opts.width || 160, opts.height || 44);
+}
+
+function updateButtonFeedback() {
+  if (!game || reduceMotion) return;
+  for (const b of uiButtons) {
+    if (!b || b.isDisposed) { uiButtons.delete(b); continue; }
+    if (b.__enabled === false || b.visible === false) {
+      if (b.__hover || b.__pressed) {
+        b.__hover = false; b.__pressed = false;
+        game.tween(b).to({ scaleX: 1, scaleY: 1 }, 0.1, 'quadOut');
+      }
+      continue;
+    }
+    let x = 0, y = 0, n = b, scale = 1;
+    while (n && n !== game.ui) {
+      x += n.x || 0; y += n.y || 0; scale *= n.scaleX || 1; n = n.parent;
+    }
+    if (!n) continue;
+    const p = game.pointer;
+    const hw = b.__w * scale / 2, hh = b.__h * scale / 2;
+    const over = p.x >= x - hw && p.x <= x + hw && p.y >= y - hh && p.y <= y + hh;
+    const pressed = over && p.down;
+    if (over === b.__hover && pressed === b.__pressed) continue;
+    b.__hover = over; b.__pressed = pressed;
+    const s = pressed ? 0.96 : over ? 1.025 : 1;
+    game.tween(b).to({ scaleX: s, scaleY: s }, pressed ? 0.06 : 0.12, 'quadOut');
+  }
+}
+
 function panelBox(x, y, w, h, color, alpha = 1, radius = 12, layer = null) {
   const s = game.sprite(g => {
     g.beginFill(color, alpha).drawRoundRect(0, 0, w, h, radius).endFill();
@@ -148,6 +188,8 @@ const dyn = {
   overRoot: null,
 };
 let ui = {};
+const uiButtons = new Set();
+const reduceMotion = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 let dyn_waitSlotY = 340;
 let lastLogText = null;
 
@@ -160,9 +202,9 @@ function buildUI() {
   game.text('大厅房间（点击加入）', { x: contentBox().cx, y: 224, size: 16, color: C.dim, align: 'center', layer: lobby });
   const ly = isPortraitUI ? [H - 420, H - 330, H - 240] : [580, 580, 580];
   const lx = null; // game.button 的 x 是中心坐标；竖屏也由 contentBox().cx 居中。
-  game.button('返回大厅', { x: lx ?? 150, y: ly[0], width: 260, height: 56, color: C.btnDark, size: 18, layer: lobby }, () => { location.href = '/'; });
-  const refresh = game.button('刷新列表', { x: lx ?? 360, y: ly[1], width: 260, height: 56, color: C.btnDark, size: 18, layer: lobby }, () => send({ t: 'list' }));
-  const create = game.button('创建房间', { x: lx ?? 640, y: ly[2], width: 260, height: 62, color: C.btn, size: 22, layer: lobby }, () => send({ t: 'create', name: myNick() }));
+  uiButton('返回大厅', { x: lx ?? 150, y: ly[0], width: 260, height: 56, color: C.btnDark, size: 18, layer: lobby }, () => { location.href = '/'; });
+  const refresh = uiButton('刷新列表', { x: lx ?? 360, y: ly[1], width: 260, height: 56, color: C.btnDark, size: 18, layer: lobby }, () => send({ t: 'list' }));
+  const create = uiButton('创建房间', { x: lx ?? 640, y: ly[2], width: 260, height: 62, color: C.btn, size: 22, layer: lobby }, () => send({ t: 'create', name: myNick() }));
   game.text('好友可通过房间号或链接加入', { x: contentBox().cx, y: isPortraitUI ? H - 160 : 668, size: 14, color: C.dim, align: 'center', layer: lobby });
   ui.lobby = lobby;
   dyn.lobbyRefresh = refresh;
@@ -173,13 +215,13 @@ function buildUI() {
   wait.visible = false;
   game.text('房间已创建', { x: contentBox().cx, y: 84, size: 26, color: C.dim, align: 'center', layer: wait });
   ui.waitCode = game.text('#0000', { x: contentBox().cx, y: 130, size: 72, color: C.gold, align: 'center', bold: true, layer: wait });
-  game.button('复制邀请链接', { x: contentBox().cx, y: isPortraitUI ? 250 : 246, width: 220, height: 48, color: C.btnDark, size: 16, layer: wait }, () => {
+  uiButton('复制邀请链接', { x: contentBox().cx, y: isPortraitUI ? 250 : 246, width: 220, height: 48, color: C.btnDark, size: 16, layer: wait }, () => {
     const link = `${location.origin}?room=${roomInfo?.id || ''}`;
     navigator.clipboard?.writeText(link).then(() => game.toast('链接已复制，发给好友即可加入')).catch(() => game.toast(link));
   });
-  ui.waitAddAI = game.button('＋ 添加电脑玩家', { x: isPortraitUI ? contentBox().cx : contentBox().cx - 150, y: isPortraitUI ? H - 360 : 520, width: 250, height: 60, color: C.btnDark, size: 18, layer: wait }, () => send({ t: 'addAI' }));
-  ui.waitStart = game.button('开始游戏', { x: isPortraitUI ? contentBox().cx : contentBox().cx + 190, y: isPortraitUI ? H - 280 : 520, width: 250, height: 60, color: C.btn, size: 20, layer: wait }, () => send({ t: 'start' }));
-  game.button('退出房间', { x: contentBox().cx, y: isPortraitUI ? H - 146 : 614, width: 200, height: 48, color: C.btnDanger, size: 16, layer: wait }, () => leaveRoom());
+  ui.waitAddAI = uiButton('＋ 添加电脑玩家', { x: isPortraitUI ? contentBox().cx : contentBox().cx - 150, y: isPortraitUI ? H - 360 : 520, width: 250, height: 60, color: C.btnDark, size: 18, layer: wait }, () => send({ t: 'addAI' }));
+  ui.waitStart = uiButton('开始游戏', { x: isPortraitUI ? contentBox().cx : contentBox().cx + 190, y: isPortraitUI ? H - 280 : 520, width: 250, height: 60, color: C.btn, size: 20, layer: wait }, () => send({ t: 'start' }));
+  uiButton('退出房间', { x: contentBox().cx, y: isPortraitUI ? H - 146 : 614, width: 200, height: 48, color: C.btnDanger, size: 16, layer: wait }, () => leaveRoom());
   ui.waitMsg = game.text('', { x: contentBox().cx, y: isPortraitUI ? H - 230 : 578, size: 15, color: C.dim, align: 'center', layer: wait });
   ui.wait = wait;
 
@@ -196,23 +238,40 @@ function buildUI() {
   ui.tRoom = game.text('', { x: 34, y: 24, size: 16, color: C.gold, align: 'left', layer: table });
   ui.tWall = game.text('', { x: 34, y: 50, size: 14, color: C.dim, align: 'left', layer: table });
   ui.tEvent = game.text('', { x: contentBox().cx, y: isPortraitUI ? 102 : 16, size: isPortraitUI ? 13 : 15, color: C.gold, align: 'center', layer: table });
-  game.button('大厅', { x: contentBox().r - 144, y: 38, width: 76, height: 40, color: C.btnDark, size: 14, layer: table }, async () => {
+  uiButton('大厅', { x: contentBox().r - 144, y: 38, width: 76, height: 40, color: C.btnDark, size: 14, layer: table }, async () => {
     if (await game.confirm('离开对局并返回游戏大厅？', { yes: '返回大厅', no: '继续游戏' })) location.href = '/';
   });
-  game.button('退出', { x: contentBox().r - 60, y: 38, width: 76, height: 40, color: C.btnDanger, size: 14, layer: table }, async () => {
+  uiButton('退出', { x: contentBox().r - 60, y: 38, width: 76, height: 40, color: C.btnDanger, size: 14, layer: table }, async () => {
     if (await game.confirm('离开牌桌并返回大厅？', { yes: '离开', no: '继续游戏' })) leaveRoom();
   });
   // 托管：两个按钮同位置，按状态切换显示
-  ui.btnTrusteeOff = game.button('托管', { x: contentBox().r - 228, y: 38, width: 76, height: 40, color: C.btnDark, size: 14, layer: table }, () => send({ t: 'trustee', on: true }));
-  ui.btnTrusteeOn = game.button('取消托管', { x: contentBox().r - 228, y: 38, width: 76, height: 40, color: C.btnDanger, size: 14, layer: table }, () => send({ t: 'trustee', on: false }));
+  ui.btnTrusteeOff = uiButton('托管', { x: contentBox().r - 228, y: 38, width: 76, height: 40, color: C.btnDark, size: 14, layer: table }, () => send({ t: 'trustee', on: true }));
+  ui.btnTrusteeOn = uiButton('取消托管', { x: contentBox().r - 228, y: 38, width: 76, height: 40, color: C.btnDanger, size: 14, layer: table }, () => send({ t: 'trustee', on: false }));
   // 对手信息（0=右 1=上 2=左）
   ui.pName = [];
   ui.pScore = [];
   const pos = [[contentBox().r - 70, isPortraitUI ? 330 : 214, 'right'], [contentBox().cx, isPortraitUI ? 132 : 38, 'center'], [contentBox().l + 70, isPortraitUI ? 330 : 214, 'left']];
   for (const [px, py, al] of pos) {
-    ui.pName.push(game.text('', { x: px, y: py, size: 17, color: C.white, align: al, layer: table }));
-    ui.pScore.push(game.text('', { x: px, y: py + (isPortraitUI && al === 'center' ? 21 : 24), size: isPortraitUI && al === 'center' ? 12 : 14, color: C.dim, align: al, layer: table }));
+    const nameNode = game.text('', { x: px, y: py, size: 17, color: C.white, align: al, layer: table });
+    const scoreNode = game.text('', { x: px, y: py + (isPortraitUI && al === 'center' ? 21 : 24), size: isPortraitUI && al === 'center' ? 12 : 14, color: C.dim, align: al, layer: table });
+    const halo = game.sprite(g => {
+      g.beginFill(C.gold, 0.1).drawRoundRect(-82, -8, 164, 52, 14).endFill();
+      g.lineStyle(1.4, C.gold, 0.72).drawRoundRect(-82, -8, 164, 52, 14);
+      g.lineStyle();
+    }, table);
+    halo.visible = false;
+    if (al === 'left') halo.x = px - 12;
+    else if (al === 'right') halo.x = px - 152;
+    else halo.x = px - 82;
+    halo.y = py - 6;
+    ui.pName.push(nameNode);
+    ui.pScore.push(scoreNode);
+    if (!ui.pHalo) ui.pHalo = [];
+    ui.pHalo.push(halo);
   }
+  ui.myInfoBg = panelBox(isPortraitUI ? 30 : contentBox().l + 30, isPortraitUI ? 140 : 526, 176, 30, 0x061b10, 0.82, 15, table);
+  ui.myInfo = game.text('你 · 0 张', { x: (isPortraitUI ? 30 : contentBox().l + 30) + 14, y: isPortraitUI ? 147 : 533, size: 14, color: 0x9fd4ff, align: 'left', layer: table });
+  ui.selectedInfo = game.text('', { x: contentBox().r - 34, y: isPortraitUI ? 147 : 533, size: 14, color: C.gold, align: 'right', layer: table });
   ui.tHint = game.text('', { x: contentBox().cx, y: isPortraitUI ? H - 226 - bottomInset() : 555, size: 16, color: C.gold, align: 'center', layer: table });
   ui.table = table;
 }
@@ -284,7 +343,7 @@ function renderLobby() {
     return;
   }
   roomsList.slice(0, 6).forEach((r, i) => {
-    const btn = game.button(`#${r.id}　房主: ${r.host}　${r.count}/4人`,
+    const btn = uiButton(`#${r.id}　房主: ${r.host}　${r.count}/4人`,
       { x: contentBox().cx, y: 284 + i * 66, width: 460, height: 54, color: C.btnDark, size: 17, layer: ui.lobby },
       () => send({ t: 'join', room: r.id, name: myNick() }));
     dyn.lobbyRooms.push(btn);
@@ -352,6 +411,7 @@ function renderSnap(s) {
   for (let seat = 0; seat < 4; seat++) {
     if (seat === mySeat) continue;
     const k = relIdx[seatRel(seat)];
+    if (ui.pHalo?.[k]) ui.pHalo[k].visible = s.turn === seat && !s.over;
     const hu = s.huList[seat];
     ui.pName[k].text = s.names[seat] + (s.isAI[seat] ? ' 🤖' : '') + (s.trustee?.[seat] ? ' (托管)' : '') + (s.online[seat] ? '' : ' (代打)') + (seat === s.dealer ? ' ⭐庄' : '') + (hu ? ' 🎉胡' : '') + ((s.flowers && s.flowers[seat].length) ? ` 🌸${s.flowers[seat].length}` : '');
     ui.pScore[k].text = `本局 ${s.scores[seat] >= 0 ? '+' : ''}${s.scores[seat]}　总分 ${s.totals[seat]}`;
@@ -363,6 +423,9 @@ function renderSnap(s) {
   if (ui.btnTrusteeOn) ui.btnTrusteeOn.visible = myTrustee;
   if (ui.btnTrusteeOff) ui.btnTrusteeOff.visible = !myTrustee;
   const leftSeat = (mySeat + 3) % 4, rightSeat = (mySeat + 1) % 4;
+  ui.myInfo.text = `你${s.trustee?.[mySeat] ? '（托管）' : ''} · ${s.hand.length} 张`;
+  ui.myInfo.color = s.turn === mySeat ? C.gold : 0x9fd4ff;
+  ui.selectedInfo.text = selectedTile === null ? (s.turn === mySeat ? '轮到你行动' : '') : `已选：${tileName(s.hand[selectedTile])}`;
 
   // 上方对手牌背
   clearAll(dyn.backs[1]);
@@ -407,6 +470,12 @@ function renderSnap(s) {
     const rx0 = twoRows ? contentBox().cx - rTotal / 2 : x0;
     tile.x = rx0 + (i % perRow) * (TW + GAP);
     tile.y = (isPortraitUI ? H - 200 - bottomInset() + row * (TH + 12) : 600) - (selectedTile === i ? 18 : 0);
+    if (selectedTile === i) {
+      const sel = game.sprite(g => {
+        g.lineStyle(3, C.gold, 0.95).drawRoundRect(-3, -3, TW + 6, TH + 6, 9);
+        g.lineStyle();
+      }, tile);
+    }
     game.onTap(tile, () => {
       if (selectedTile === i) {
         selectedTile = null;
@@ -442,6 +511,11 @@ function renderSnap(s) {
     hl.x = contentBox().cx - (rowN * pgx - (pgx - pw)) / 2 + col * pgx;
     hl.y = (isPortraitUI ? 430 + (H - 1280) / 2 : 206) + row * pgy;
     dyn.poolTiles.push(hl);
+    if (s.lastDiscard) {
+      dyn.poolTiles.push(game.text(`最近打出 · ${s.names[s.lastDiscard.seat] || ''}`, {
+        x: hl.x + pw / 2, y: hl.y - 20, size: 11, color: C.gold, align: 'center', layer: game.ui,
+      }));
+    }
   }
 
   // 副露（渲染在牌池/牌背之上，避免碰杠被上家的牌压住），副露后接亮出的花牌
@@ -550,7 +624,7 @@ function renderActions(s) {
     const rowW = rowN * (bw + gap) - gap;
     const x = contentBox().cx - rowW / 2 + (i % perRow) * (bw + gap) + bw / 2;
     const y = baseY - (rows - 1 - row) * (bh + gap);
-    const btn = game.button(b.label, {
+    const btn = uiButton(b.label, {
       x, y, width: bw, height: bh, color: b.color, size: isPortraitUI ? 16 : 18,
     }, b.cb);
     dyn.actionBtns.push(btn);
@@ -598,11 +672,11 @@ function renderOver(detail) {
   const isHost = roomInfo && roomInfo.host === mySeat;
   const btnY = oy + ph - 58;
   if (isHost) {
-    dyn.overKids.push(game.button('再来一局', { x: contentBox().cx - (isPortraitUI ? 105 : 110), y: btnY, width: isPortraitUI ? 170 : 200, height: 56, color: C.btn, size: 18, layer: g }, () => send({ t: 'restart' })));
-    dyn.overKids.push(game.button('返回大厅', { x: contentBox().cx + (isPortraitUI ? 95 : 110), y: btnY, width: isPortraitUI ? 150 : 160, height: 56, color: C.btnDanger, size: 16, layer: g }, () => leaveRoom()));
+    dyn.overKids.push(uiButton('再来一局', { x: contentBox().cx - (isPortraitUI ? 105 : 110), y: btnY, width: isPortraitUI ? 170 : 200, height: 56, color: C.btn, size: 18, layer: g }, () => send({ t: 'restart' })));
+    dyn.overKids.push(uiButton('返回大厅', { x: contentBox().cx + (isPortraitUI ? 95 : 110), y: btnY, width: isPortraitUI ? 150 : 160, height: 56, color: C.btnDanger, size: 16, layer: g }, () => leaveRoom()));
   } else {
     dyn.overKids.push(game.text('等待房主开始下一局…', { x: contentBox().cx, y: oy + ph - 102, size: 15, color: C.dim, align: 'center', layer: g }));
-    dyn.overKids.push(game.button('返回大厅', { x: contentBox().cx, y: btnY, width: 200, height: 56, color: C.btnDanger, size: 16, layer: g }, () => leaveRoom()));
+    dyn.overKids.push(uiButton('返回大厅', { x: contentBox().cx, y: btnY, width: 200, height: 56, color: C.btnDanger, size: 16, layer: g }, () => leaveRoom()));
   }
 }
 
@@ -770,5 +844,6 @@ await play({
   },
   update() {
     syncViewport();
+    updateButtonFeedback();
   },
 });

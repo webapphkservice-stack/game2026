@@ -299,6 +299,7 @@
       s.hintMoves = null;
       this.g.sfx.play('click', { volume: 0.16, pitch: 1.7 });
       GD.UI.syncHandSelection();
+      GD.UI.sync();
     },
 
     humanPlay: function () {

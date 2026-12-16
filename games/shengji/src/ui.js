@@ -220,15 +220,23 @@
 
     buildCenter: function () {
       var g = this.g;
+      this.refs.trickBg = g.sprite(function () {}, g.world);
       this.refs.trickLabel = g.text('', {
         x: 0, y: 0, size: 13, color: C.dim, align: 'center', layer: 'world'
       });
+      this.refs.statusBg = g.sprite(function () {}, g.world);
       this.refs.status = g.text('准备开始', {
-        x: 0, y: 0, size: 17, color: C.goldSoft, align: 'center', bold: true, layer: 'world'
+        x: 0, y: 0, size: 18, color: C.goldSoft, align: 'center', bold: true, layer: 'world'
       });
+      this.refs.turnArrow = g.sprite(function (gg) {
+        gg.beginFill(C.gold, 0.95).moveTo(0, -7).lineTo(12, 0).lineTo(0, 7).lineTo(0, -7).endFill();
+      }, g.world);
+      this.refs.turnArrow.visible = false;
+      this.refs.humanInfoBg = g.sprite(function () {}, g.world);
       this.refs.humanInfo = g.text('你 · 25 张', {
-        x: 26, y: 0, size: 13, color: C.myself, bold: true, layer: 'world'
+        x: 26, y: 0, size: 14, color: C.myself, bold: true, layer: 'world'
       });
+      this.refs.selInfo = g.text('', { x: 0, y: 0, size: 14, color: C.goldSoft, align: 'right', layer: 'world' });
       this.refs.bottomLabel = g.text('', {
         x: 0, y: 0, size: 13, color: C.goldSoft, align: 'center', bold: true, layer: 'world'
       });
@@ -518,14 +526,47 @@
       var btnY = geom.handTop - 56;
       var cx = this.cx != null ? this.cx : this.W / 2;
       var W = this.W;
-      this.refs.humanInfo.x = (this.padLeft || 0) + 24;
-      this.refs.humanInfo.y = btnY - 8;
+      this.layoutHumanInfo(btnY);
       this.refs.playBtn.x = cx - 62;
       this.refs.playBtn.y = btnY;
       this.refs.buryBtn.x = cx - 62;
       this.refs.buryBtn.y = btnY;
       this.refs.hintBtn.x = cx + 62;
       this.refs.hintBtn.y = btnY;
+    },
+
+    layoutInfoPills: function (mine) {
+      var status = this.refs.status, trick = this.refs.trickLabel;
+      var sw = Math.min(this.W - 36, Math.max(150, (status.width || 0) + 50));
+      this.refs.statusBg.graphics.clear();
+      this.refs.statusBg.graphics.beginFill(mine ? 0x3a2b10 : 0x06151d, 0.86).drawRoundRect(-sw / 2, -7, sw, 36, 18).endFill();
+      this.refs.statusBg.graphics.lineStyle(1.2, mine ? C.gold : 0x8fb7bd, mine ? 0.58 : 0.16).drawRoundRect(-sw / 2, -7, sw, 36, 18);
+      this.refs.statusBg.graphics.lineStyle();
+      this.refs.statusBg.x = this.cx; this.refs.statusBg.y = status.y;
+      this.refs.statusBg.visible = !!status.text;
+      this.refs.turnArrow.x = this.cx - sw / 2 + 18;
+      this.refs.turnArrow.y = status.y + 11;
+      this.refs.turnArrow.visible = mine && !!status.text;
+      var tw = Math.min(this.W - 56, Math.max(120, (trick.width || 0) + 34));
+      this.refs.trickBg.graphics.clear();
+      this.refs.trickBg.graphics.beginFill(0x041218, 0.58).drawRoundRect(-tw / 2, -5, tw, 28, 14).endFill();
+      this.refs.trickBg.graphics.lineStyle(1, 0x8fb7bd, 0.12).drawRoundRect(-tw / 2, -5, tw, 28, 14);
+      this.refs.trickBg.graphics.lineStyle();
+      this.refs.trickBg.x = this.cx; this.refs.trickBg.y = trick.y;
+      this.refs.trickBg.visible = !!trick.text;
+    },
+
+    layoutHumanInfo: function (btnY) {
+      var bg = this.refs.humanInfoBg, w = Math.max(116, this.refs.humanInfo.width + 28);
+      var x = (this.padLeft || 0) + 20, y = btnY - 49;
+      bg.graphics.clear();
+      bg.graphics.beginFill(0x061b20, 0.8).drawRoundRect(0, 0, w, 30, 15).endFill();
+      bg.graphics.lineStyle(1, C.blue || 0x5aa9ff, 0.3).drawRoundRect(0, 0, w, 30, 15);
+      bg.graphics.lineStyle();
+      bg.x = x; bg.y = y;
+      this.refs.humanInfo.x = x + 14; this.refs.humanInfo.y = y + 7;
+      this.refs.selInfo.x = this.cx + Math.min(230, this.usableW / 2 - 20);
+      this.refs.selInfo.y = y + 7;
     },
 
     syncViewport: function () {
@@ -596,6 +637,7 @@
       this.refs.trickLabel.y = this.tableCy() - this.tableRy() * 0.62;
       this.refs.status.x = this.cx;
       this.refs.status.y = this.tableCy() - this.tableRy() * 0.34;
+      this.layoutInfoPills(false);
 
       // 操作按钮跟随真实手牌位置，旋转后仍保持在手牌上方
       this.layoutActions();
@@ -693,6 +735,12 @@
           sp.__lift = lift;
           self.addCardText(sp, card, geom.w, geom.h, st.level, st.trumpSuit);
           sp.touchChildren = false;
+          var ring = g.sprite(function (rg) {
+            rg.lineStyle(3, C.gold, 0.95).drawRoundRect(-geom.w / 2 - 1, -geom.h / 2 - 1, geom.w + 2, geom.h + 2, 9);
+            rg.lineStyle();
+          }, sp);
+          ring.visible = !!st.selected[card.id];
+          sp.__selRing = ring;
           if (st.selected[card.id]) sp.y -= lift;
           g.onTap(sp, function () { app.toggleCard(card); });
           self.handSprites.push(sp);
@@ -713,6 +761,7 @@
         if (sp.isDisposed) continue;
         var on = !!st.selected[sp.__card.id];
         sp.y = sp.__baseY - (on ? sp.__lift : 0);
+        if (sp.__selRing) sp.__selRing.visible = on;
       }
     },
 
@@ -724,11 +773,12 @@
       var myY = this.geom ? Math.max(cy + this.tableRy() * 0.42, (this.geom.handTop || H) - 128) : cy + this.tableRy() * 0.42;
       var cx = this.cx != null ? this.cx : W / 2;
       var padL = this.padLeft || 0, usableW = this.usableW || W;
+      var sideInset = this.landscape ? Math.min(280, usableW * 0.28) : Math.min(178, usableW * 0.34);
       return [
-        [cx, myY],                    // 我（下）
-        [padL + usableW - 110, cy],   // 下家（右）
-        [cx, cy - this.tableRy() * 0.52], // 对家（上）
-        [padL + 110, cy]              // 上家（左）
+        [cx, myY],
+        [cx + sideInset, cy + 10],
+        [cx, cy - this.tableRy() * 0.52],
+        [cx - sideInset, cy + 10]
       ];
     },
 
@@ -759,8 +809,17 @@
               self.addCardText(sp, card, w, h, st.level, st.trumpSuit);
             })(cards[j], j);
           }
+          var isLatest = k === st.plays.length - 1;
+          if (isLatest) {
+            var halo = g.sprite(function (hg) {
+              hg.beginFill(C.gold, 0.08).drawRoundRect(-total / 2 - 10, -h / 2 - 9, total + 20, h + 38, 12).endFill();
+              hg.lineStyle(1.3, C.gold, 0.58).drawRoundRect(-total / 2 - 10, -h / 2 - 9, total + 20, h + 38, 12);
+              hg.lineStyle();
+            }, group);
+            g.text('最近出牌', { x: 0, y: -h / 2 - 27, size: 11, color: C.goldSoft, align: 'center', bold: true, layer: group });
+          }
           var nameText = g.text(root.SJ.NAMES[play.seat], {
-            x: 0, y: h / 2 + 14, size: 12, color: play.seat === 0 ? C.myself : C.dim, align: 'center', layer: group
+            x: 0, y: h / 2 + 14, size: 12, color: isLatest ? C.goldSoft : (play.seat === 0 ? C.myself : C.dim), align: 'center', layer: group
           });
           self.playSprites.push(group);
         })(st.plays[k]);
@@ -907,8 +966,13 @@
       this.refs.humanInfo.text = '你' + (st.trustee && st.trustee[0] ? '（托管）' : '') + ' · ' + st.hands[0].length + ' 张'
         + (st.phase === 'bury' && st.dealer === 0 ? '（已选 ' + Object.keys(st.selected).length + '/8）' : '');
 
+      var selectedCount = 0;
+      for (var cid in st.selected) if (st.selected[cid]) selectedCount++;
+      this.refs.selInfo.text = selectedCount ? ('已选 ' + selectedCount + ' 张') : '';
       var myTurnPlay = st.phase === 'playing' && st.turn === 0;
       var myBury = st.phase === 'bury' && st.dealer === 0 && !st.buried;
+      var myDeclare = st.phase === 'declare' && st.declareTurn === 0;
+      this.layoutInfoPills(myTurnPlay || myBury || myDeclare);
       this.refs.playBtn.visible = st.phase === 'playing';
       this.refs.buryBtn.visible = myBury;
       this.refs.hintBtn.visible = st.phase === 'playing';
@@ -942,14 +1006,23 @@
       }
     },
 
+    isPointerOverButton: function (b) {
+      var p = this.g.pointer, x = 0, y = 0, n = b, scale = 1;
+      while (n && n !== this.g.ui) { x += n.x || 0; y += n.y || 0; scale *= n.scaleX || 1; n = n.parent; }
+      if (!n) return p.over(b);
+      return p.x >= x - b.__w * scale / 2 && p.x <= x + b.__w * scale / 2 &&
+             p.y >= y - b.__h * scale / 2 && p.y <= y + b.__h * scale / 2;
+    },
+
     update: function (dt) {
       if (!this.g) return;
       var g = this.g;
       if (this.toastNode && g.time >= this.toastUntil) this.clearToast();
-      for (var i = 0; i < this.buttons.length; i++) {
+      for (var i = this.buttons.length - 1; i >= 0; i--) {
         var b = this.buttons[i];
-        if (b.isDisposed) continue;
-        var over = b.__enabled !== false && b.visible !== false && g.pointer.over(b);
+        if (b.isDisposed) { this.buttons.splice(i, 1); continue; }
+        var visible = b.visible !== false && (!b.parent || b.parent.visible !== false);
+        var over = b.__enabled !== false && visible && this.isPointerOverButton(b);
         var pressed = over && g.pointer.down;
         var scale = pressed ? 0.96 : (over ? 1.025 : 1);
         if (over !== b.__hover || pressed !== b.__pressed) {
@@ -1094,6 +1167,7 @@
           }
         }
       }
+      for (var z = 0; z < this.overlayNodes.length; z++) g.toFront(this.overlayNodes[z]);
     },
 
     toast: function (msg) {

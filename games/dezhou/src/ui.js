@@ -217,12 +217,18 @@
     buildCenter: function () {
       var g = this.g;
       // 底池 / 状态 / 加注提示（居中文本按创建时的对齐方式定位，x 即中心点）
+      this.refs.potBg = g.sprite(function () {}, g.world);
       this.refs.potText = g.text('', {
-        x: 0, y: 0, size: 16, color: C.gold, align: 'center', bold: true, layer: 'world'
+        x: 0, y: 0, size: 18, color: C.gold, align: 'center', bold: true, layer: 'world'
       });
+      this.refs.statusBg = g.sprite(function () {}, g.world);
       this.refs.statusText = g.text('', {
-        x: 0, y: 0, size: 16, color: C.goldSoft, align: 'center', bold: true, layer: 'world'
+        x: 0, y: 0, size: 17, color: C.goldSoft, align: 'center', bold: true, layer: 'world'
       });
+      this.refs.turnArrow = g.sprite(function (gg) {
+        gg.beginFill(C.gold, 0.95).moveTo(0, -7).lineTo(12, 0).lineTo(0, 7).lineTo(0, -7).endFill();
+      }, g.world);
+      this.refs.turnArrow.visible = false;
       this.refs.betText = g.text('', {
         x: 0, y: 0, size: 12, color: C.dim, align: 'center', layer: 'world'
       });
@@ -528,7 +534,7 @@
       this.refs.badge.x = padL + 236; this.refs.badge.y = padT + 28;
       this.refs.badgeText.x = 0; this.refs.badgeText.y = 0;
       this.refs.teams.x = padL + 30; this.refs.teams.y = padT + (topCompact ? 40 : 42);
-      this.refs.score.x = padL + 30; this.refs.score.y = padT + (topCompact ? 56 : 58);
+      this.refs.score.x = padL + 30; this.refs.score.y = padT + (topCompact ? 58 : 58);
       this.refs.trusteeOnBtn.x = rightX; this.refs.trusteeOnBtn.y = btnY;
       this.refs.restartBtn.x = rightX - 92; this.refs.restartBtn.y = btnY;
       this.refs.rulesBtn.x = rightX - 176; this.refs.rulesBtn.y = btnY;
@@ -563,25 +569,8 @@
       this.refs.betText.x = this.cx;
       this.refs.betText.y = bg.y + bg.h / 2 + 50;
 
-      // 底部行动按钮一排
-      var defs = [
-        { btn: this.refs.foldBtn, w: 96 },
-        { btn: this.refs.checkBtn, w: 96 },
-        { btn: this.refs.callBtn, w: 132 },
-        { btn: this.refs.raiseBtn, w: 110 },
-        { btn: this.refs.allinBtn, w: 96 }
-      ];
-      var gap = 14;
-      var totalW = 0;
-      for (d = 0; d < defs.length; d++) totalW += defs[d].w;
-      totalW += gap * (defs.length - 1);
-      var ax = this.cx - totalW / 2;
-      var ay = (this.landscape ? H - 32 : H - 42) - this.padBottom;
-      for (d = 0; d < defs.length; d++) {
-        defs[d].btn.x = ax + defs[d].w / 2;
-        defs[d].btn.y = ay;
-        ax += defs[d].w + gap;
-      }
+      // 底部行动区按实际可见按钮居中；窄屏自动分两行。
+      this.layoutActionButtons();
 
       this.boardSig = '';
       this.mySig = '';
@@ -594,6 +583,58 @@
 
       if (this.overlaySpec) this.buildOverlay();
       this.sync();
+    },
+
+    layoutActionButtons: function () {
+      var defs = [
+        { btn: this.refs.foldBtn, w: 96 },
+        { btn: this.refs.checkBtn, w: 96 },
+        { btn: this.refs.callBtn, w: 132 },
+        { btn: this.refs.raiseBtn, w: 110 },
+        { btn: this.refs.allinBtn, w: 96 }
+      ].filter(function (d) { return d.btn.visible !== false; });
+      if (!defs.length) return;
+      var gap = 12, maxW = Math.min(this.usableW - 24, 560);
+      var rows = [], row = [], rowW = 0;
+      for (var i = 0; i < defs.length; i++) {
+        var w = defs[i].w;
+        if (row.length && rowW + gap + w > maxW) { rows.push({ items: row, w: rowW }); row = []; rowW = 0; }
+        row.push(defs[i]);
+        rowW += (row.length > 1 ? gap : 0) + w;
+      }
+      if (row.length) rows.push({ items: row, w: rowW });
+      var baseY = (this.landscape ? this.H - 34 : this.H - 46) - this.padBottom;
+      for (var r = 0; r < rows.length; r++) {
+        var items = rows[r].items, x = this.cx - rows[r].w / 2;
+        var y = baseY - (rows.length - 1 - r) * 56;
+        for (var j = 0; j < items.length; j++) {
+          items[j].btn.x = x + items[j].w / 2;
+          items[j].btn.y = y;
+          x += items[j].w + gap;
+        }
+      }
+    },
+
+    layoutInfoPills: function (mine) {
+      var pot = this.refs.potText, status = this.refs.statusText;
+      var pw = Math.min(this.W - 40, Math.max(116, (pot.width || 0) + 40));
+      this.refs.potBg.graphics.clear();
+      this.refs.potBg.graphics.beginFill(0x06170f, 0.82).drawRoundRect(-pw / 2, -7, pw, 34, 17).endFill();
+      this.refs.potBg.graphics.lineStyle(1.2, C.gold, 0.38).drawRoundRect(-pw / 2, -7, pw, 34, 17);
+      this.refs.potBg.graphics.lineStyle();
+      this.refs.potBg.x = this.cx; this.refs.potBg.y = pot.y;
+      var sw = Math.min(this.W - 36, Math.max(150, (status.width || 0) + 50));
+      this.refs.statusBg.graphics.clear();
+      this.refs.statusBg.graphics.beginFill(mine ? 0x3a2b10 : 0x06151d, 0.86).drawRoundRect(-sw / 2, -7, sw, 36, 18).endFill();
+      this.refs.statusBg.graphics.lineStyle(1.2, mine ? C.gold : 0x8fb7bd, mine ? 0.58 : 0.18).drawRoundRect(-sw / 2, -7, sw, 36, 18);
+      this.refs.statusBg.graphics.lineStyle();
+      this.refs.statusBg.x = this.cx; this.refs.statusBg.y = status.y;
+      this.refs.statusBg.visible = !!status.text;
+      if (this.refs.turnArrow) {
+        this.refs.turnArrow.x = this.cx - sw / 2 + 18;
+        this.refs.turnArrow.y = status.y + 11;
+        this.refs.turnArrow.visible = mine && !!status.text;
+      }
     },
 
     redrawBackground: function () {
@@ -735,6 +776,12 @@
           sp.x = bg.x0 + idx * bg.step + bg.w / 2;
           sp.y = bg.y;
           self.addCardText(sp, card, bg.w, bg.h);
+          if (idx === st.board.length - 1) {
+            var lastRing = g.sprite(function (rg) {
+              rg.lineStyle(3, C.gold, 0.9).drawRoundRect(-bg.w / 2 - 3, -bg.h / 2 - 3, bg.w + 6, bg.h + 6, 10);
+              rg.lineStyle();
+            }, sp);
+          }
           self.boardSprites.push(sp);
         })(st.board[k], k);
       }
@@ -900,6 +947,8 @@
       this.refs.statusText.text = statusMsg;
       this.refs.statusText.color = myTurn ? C.goldSoft : 0xa8c6d9;
       this.refs.betText.text = betMsg;
+      this.refs.potBg.visible = !!this.refs.potText.text;
+      this.layoutInfoPills(myTurn);
 
       // 公牌 / 底牌 / 牌背 按签名重建
       var boardSig = st && st.board ? st.board.map(function (c) { return c.id; }).join(',') : '';
@@ -922,6 +971,7 @@
       this.setEnabled(this.refs.callBtn, true);
       this.setEnabled(this.refs.raiseBtn, true);
       this.setEnabled(this.refs.allinBtn, true);
+      this.layoutActionButtons();
 
       // 托管按钮状态（自己）
       var myTrustee = !!(s.trustee && s.trustee[s.mySeat || 0]);
@@ -940,14 +990,23 @@
       root.DH.NAMES = names.slice();
     },
 
+    isPointerOverButton: function (b) {
+      var p = this.g.pointer, x = 0, y = 0, n = b, scale = 1;
+      while (n && n !== this.g.ui) { x += n.x || 0; y += n.y || 0; scale *= n.scaleX || 1; n = n.parent; }
+      if (!n) return p.over(b);
+      return p.x >= x - b.__w * scale / 2 && p.x <= x + b.__w * scale / 2 &&
+             p.y >= y - b.__h * scale / 2 && p.y <= y + b.__h * scale / 2;
+    },
+
     update: function (dt) {
       if (!this.g) return;
       var g = this.g;
       if (this.toastNode && g.time >= this.toastUntil) this.clearToast();
-      for (var i = 0; i < this.buttons.length; i++) {
+      for (var i = this.buttons.length - 1; i >= 0; i--) {
         var b = this.buttons[i];
-        if (b.isDisposed) continue;
-        var over = b.__enabled !== false && b.visible && g.pointer.over(b);
+        if (b.isDisposed) { this.buttons.splice(i, 1); continue; }
+        var visible = b.visible !== false && (!b.parent || b.parent.visible !== false);
+        var over = b.__enabled !== false && visible && this.isPointerOverButton(b);
         var pressed = over && g.pointer.down;
         var scale = pressed ? 0.96 : (over ? 1.025 : 1);
         if (over !== b.__hover || pressed !== b.__pressed) {
@@ -1089,6 +1148,7 @@
           }
         }
       }
+      for (var z = 0; z < this.overlayNodes.length; z++) g.toFront(this.overlayNodes[z]);
     },
 
     toast: function (msg) {
