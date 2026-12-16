@@ -62,6 +62,7 @@ let lastSnapVersion = -1;
 let mySeat = -1;
 let selectedTile = null;
 let charSel = []; // 查尔斯顿选中的牌（多选 3 张）
+let charStep = -1; // 已处理的换牌步骤，下一步必须重新选牌
 let leaveIntent = false;
 // 增量渲染签名：手牌/牌背/牌池/副露只在内容变化时重建，
 // 避免每条快照全量销毁重建导致慢设备上贴图加载被 dispose 竞态打断（牌面永远挂不上）
@@ -400,6 +401,16 @@ function renderSnap(s) {
   }
   if (s.over && overInfo) return;
 
+  const currentCharStep = s.phase === 'charleston' && s.charleston ? s.charleston.step : -1;
+  if (currentCharStep !== charStep) {
+    charStep = currentCharStep;
+    charSel = [];
+    handSig = '';
+  } else if (s.charleston?.submitted && charSel.length) {
+    charSel = [];
+    handSig = '';
+  }
+
   const last = s.log[s.log.length - 1] || '';
   if (last !== lastLogText) {
     lastLogText = last;
@@ -489,7 +500,9 @@ function renderSnap(s) {
         if (snap.phase === 'charleston') {
           const k = charSel.indexOf(i);
           if (k >= 0) charSel.splice(k, 1);
+          else if (t[0] === 'j') game.toast('Joker 不能参与查尔斯顿传牌');
           else if (charSel.length < 3) charSel.push(i);
+          else game.toast('最多选择 3 张牌，可再次点击已选牌取消');
           renderSnap(snap);
           return;
         }
@@ -589,8 +602,16 @@ function renderActions(s) {
       if (charSel.length === 3) {
         const tiles = charSel.map(i => s.hand[i]);
         addBtn('确认传牌', 0x2e7d46, () => {
-          send({ t: 'charleston', tiles });
-          charSel = [];
+          if (!ws || ws.readyState !== 1) {
+            game.toast('连接已断开，正在重连，请稍后再试');
+            return;
+          }
+          if (tiles.some(t => t[0] === 'j')) {
+            game.toast('Joker 不能参与传牌，请重新选择');
+            return;
+          }
+          send({ t: 'charleston', tiles, step: s.charleston.step });
+          // 保留选择直到服务端快照确认 submitted，失败时可直接重试。
         });
       }
     }
@@ -735,6 +756,7 @@ function route(m) {
       lastSnapVersion = -1;
       selectedTile = null;
       charSel = [];
+      charStep = -1;
       lastLogText = null;
       resetRenderSigs();
       showScreen('wait');
@@ -758,6 +780,7 @@ function route(m) {
       lastSnapVersion = -1; // 新一局的快照版本会重新计数
       selectedTile = null;
       charSel = [];
+      charStep = -1;
       resetRenderSigs();
       renderOver(m.detail);
       break;
@@ -800,7 +823,9 @@ function speakTile(name) {
 if (new URLSearchParams(location.search).has('debug')) {
   window.__mj = {
     send,
-    state: () => ({ screen, roomsList, roomInfo, snap, overInfo, mySeat, selectedTile,
+    state: () => ({ screen, roomsList, roomInfo, snap, overInfo, mySeat, selectedTile, charSel,
+      actionButtons: dyn.actionBtns.length,
+      actionRects: dyn.actionBtns.map(b => ({ x: b.x, y: b.y, w: b.width || 130, h: b.height || 56 })),
       dbg: { msgCount: dbgMsgCount, lastMsg: dbgLastMsg, closed: dbgClosed, wsReady: ws ? ws.readyState : -1, lastClick: dbgLastClick } }),
   };
 }

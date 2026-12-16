@@ -203,13 +203,25 @@ export class Game {
     this.broadcastSnap();
   }
 
-  onCharleston(seat, tiles) {
+  onCharleston(seat, tiles, step) {
     const ch = this.charleston;
-    if (!ch || ch.got[seat]) return;
-    if (!Array.isArray(tiles) || tiles.length !== 3) return;
+    if (!ch) return false;
+    // 上一步因网络延迟/双击产生的消息不能落入下一步。
+    if (Number.isInteger(step) && step !== ch.step) return true;
+    // 已提交后的重复消息直接忽略，不能再按当前手牌重复扣减或报错。
+    if (ch.got[seat]) return true;
+    if (!Array.isArray(tiles) || tiles.length !== 3) return false;
     const s = this.seats[seat];
-    if (tiles.some(t => isJoker(t) || s.hand.indexOf(t) === -1)) return;
-    if (new Set(tiles).size !== 3) return;
+    // 麻将允许把多张相同的牌一起传出；按牌面统计数量，不能用 Set 去重后拒绝。
+    const requested = new Map();
+    for (const t of tiles) {
+      if (typeof t !== 'string' || isJoker(t)) return false;
+      requested.set(t, (requested.get(t) || 0) + 1);
+    }
+    for (const [tile, count] of requested) {
+      const available = s.hand.filter(t => t === tile).length;
+      if (count > available) return false;
+    }
     ch.got[seat] = tiles;
     this.broadcastSnap();
     // 收齐四人执行传递
@@ -236,6 +248,7 @@ export class Game {
         this.promptCharleston();
       }
     }
+    return true;
   }
 
   // 从墙摸牌并进入该玩家的回合决策
@@ -841,7 +854,10 @@ function handleMsg(ws, m, url) {
     case 'charleston': {
       if (!room || !room.game || room.game.phase !== 'charleston') return;
       const g = room.game;
-      if (!g.isBot(loc.seat)) g.onCharleston(loc.seat, m.tiles);
+      if (!g.isBot(loc.seat)) {
+        const ok = g.onCharleston(loc.seat, m.tiles, m.step);
+        if (ok === false) send(ws, { t: 'msg', text: '传牌失败：请选择 3 张非 Joker 牌，且不能超过手中同款牌数量' });
+      }
       break;
     }
     case 'turnact': {

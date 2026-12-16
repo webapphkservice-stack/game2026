@@ -45,8 +45,11 @@
     toastUntil: 0,
     imagesReady: false,
     lastLeader: -1,
+    mapMode: 'oval',
+    mapBtn: null,
 
     init: function (g, app) {
+      try { this.mapMode = root.localStorage.getItem('sm-map') === 'straight' ? 'straight' : 'oval'; } catch (e) {}
       var sz = this.realSize(g);
       this.g = g;
       this.app = app;
@@ -102,6 +105,55 @@
         startX: portrait ? W - 90 + dx : W - 80 + dx, endX: portrait ? 100 + dx : 110 + dx,
         horseW: laneH
       };
+      var horseW = portrait ? Math.max(27, Math.min(43, W / 11)) : Math.max(25, Math.min(48, H / 15));
+      // 竖屏赛道环带不能挤占内场：3 条道；宽屏可容纳 5 条道。
+      var lanes = portrait ? 3 : 5;
+      var top = Math.max((this.padTop || 0) + 92, portrait ? 168 : 122);
+      var bottom = H - (this.padBottom || 0) - (portrait ? 28 : 26);
+      var cy = (top + bottom) / 2;
+      var halfW = (typeof this.usableW === 'number' ? this.usableW : W) / 2;
+      // 马图以注册点为基准向左/右翻转，两侧都要预留完整马宽，避免冲出安全区。
+      var maxRx = Math.max(70, halfW - (portrait ? 16 : 26) - horseW);
+      var maxRy = Math.max(70, (bottom - top) / 2 - horseW);
+      var gap = Math.max(20, Math.min(horseW * 0.86, maxRx / (lanes + 0.6), maxRy / (lanes * 0.72 + 0.8)));
+      var outerR = lanes / 2 * gap;
+      var rx = Math.max(42, maxRx - outerR);
+      var ry = Math.max(42, maxRy - outerR * 0.72);
+      this.oval = {
+        cx: this.cx || W / 2, cy: cy, rx: rx, ry: ry,
+        lanes: lanes, laneGap: gap, outerR: outerR,
+        innerRx: Math.max(18, rx - outerR),
+        innerRy: Math.max(18, ry - outerR * 0.72),
+        horseW: horseW,
+        startStep: Math.max(0.014, horseW * 1.18 / (Math.PI * 2 * Math.max(80, (rx + ry) / 2))),
+        commentY: Math.max((this.padTop || 0) + 74, top - 70),
+      };
+    },
+
+    toggleMap: function () {
+      this.mapMode = this.mapMode === 'oval' ? 'straight' : 'oval';
+      try { root.localStorage.setItem('sm-map', this.mapMode); } catch (e) {}
+      this.mapBtn.label.text = this.mapMode === 'oval' ? '直线赛道' : '圆形赛道';
+      this.applyMapVisibility();
+      this.layout();
+      this.resetRaceView();
+      this.toast(this.mapMode === 'oval' ? '已切换为圆形赛道' : '已切换为直线赛道');
+    },
+
+    applyMapVisibility: function () {
+      var oval = this.mapMode === 'oval';
+      if (this.refs.lanes) this.refs.lanes.visible = !oval;
+      if (this.refs.sky) this.refs.sky.visible = !oval;
+      if (this.refs.standsSlot) this.refs.standsSlot.visible = !oval;
+      if (this.refs.cloudSlot1) this.refs.cloudSlot1.visible = !oval;
+      if (this.refs.cloudSlot2) this.refs.cloudSlot2.visible = !oval;
+      if (this.refs.goalSlot) this.refs.goalSlot.visible = !oval;
+      if (this.refs.gateSlot) this.refs.gateSlot.visible = !oval;
+      if (this.refs.ovalLayer) this.refs.ovalLayer.visible = oval;
+      for (var i = 0; i < this.horses.length; i++) {
+        var h = this.horses[i];
+        h.group.visible = !oval || this.app.state.phase !== 'lobby';
+      }
     },
 
     realSize: function (g) {
@@ -132,6 +184,10 @@
       }, g.ui);
       this.refs.coinsText = g.text('💰 --', {
         x: 0, y: 0, size: 15, color: C.goldSoft, align: 'center', baseline: 'middle', bold: true, layer: this.refs.coinsBadge
+      });
+      this.mapBtn = this.makeButton('直线赛道', 108, 36, {
+        fill: 0x173d32, stroke: 0x4d8064, color: C.goldSoft, size: 14,
+        onTap: function () { self.toggleMap(); }
       });
       this.refs.lobbyBtn = this.makeButton('大厅', 82, 36, {
         fill: 0x123a2c, stroke: 0x2f6a4d, color: C.text, size: 15,
@@ -210,8 +266,15 @@
       this.refs.goalSlot = g.sprite(function () {}, this.refs.raceLayer);
       this.refs.gateSlot = g.sprite(function () {}, this.refs.raceLayer);
 
-      // 泳道（图形由 redrawLanes 重绘）
+      // 直线泳道与圆形跑道分开重绘，切换时互不影响。
       this.refs.lanes = g.sprite(function () {}, this.refs.raceLayer);
+      this.refs.ovalLayer = g.sprite(function () {}, this.refs.raceLayer);
+      this.refs.ovalTitle = g.text('圆形赛道', {
+        x: 0, y: 0, size: 26, color: C.goldSoft, align: 'center', baseline: 'middle', bold: true, layer: this.refs.ovalLayer
+      });
+      this.refs.ovalSub = g.text('13 匹骏马 · 一圈定胜负', {
+        x: 0, y: 0, size: 12, color: C.dim, align: 'center', baseline: 'middle', layer: this.refs.ovalLayer
+      });
 
       this.refs.comment = g.text('等待开赛…', {
         x: 0, y: 0, size: 19, color: C.goldSoft, align: 'center', bold: true, layer: this.refs.raceLayer
@@ -321,9 +384,93 @@
       }
     },
 
+    ovalPoint: function (progress, lane) {
+      var o = this.oval;
+      var lanes = o.lanes || 5;
+      var laneGap = o.laneGap || Math.min(o.rx, o.ry) * 0.075;
+      var offset = (lane - (lanes - 1) / 2) * laneGap;
+      var rx = o.rx + offset;
+      var ry = o.ry + offset * 0.72;
+      // 从顶部终点附近出发，沿椭圆逆时针前进；不同道次错开起跑角度。
+      var angle = -Math.PI / 2 + progress * Math.PI * 2;
+      return {
+        x: o.cx + Math.cos(angle) * rx,
+        y: o.cy + Math.sin(angle) * ry,
+        angle: angle,
+        tangent: Math.atan2(Math.cos(angle) * ry, -Math.sin(angle) * rx),
+      };
+    },
+
+    redrawOval: function () {
+      if (!this.refs.ovalLayer) return;
+      var gg = this.refs.ovalLayer.graphics;
+      var o = this.oval;
+      gg.clear();
+      // 草地背景与内场。
+      gg.beginFill(0x174f35, 0.55).drawRoundRect(12, 78, this.W - 24, this.H - 102, 24).endFill();
+      var outerRx = o.rx + o.outerR;
+      var outerRy = o.ry + o.outerR * 0.72;
+      gg.beginFill(0x2c7548, 1).drawEllipse(o.cx - outerRx - 14, o.cy - outerRy - 12, (outerRx + 14) * 2, (outerRy + 12) * 2).endFill();
+      gg.beginFill(0x1d5c3a, 1).drawEllipse(o.cx - outerRx - 5, o.cy - outerRy - 5, (outerRx + 5) * 2, (outerRy + 5) * 2).endFill();
+      gg.beginFill(0x397e4e, 1).drawEllipse(o.cx - o.rx, o.cy - o.ry, o.rx * 2, o.ry * 2).endFill();
+      gg.beginFill(0x245f3d, 1).drawEllipse(o.cx - o.innerRx, o.cy - o.innerRy, o.innerRx * 2, o.innerRy * 2).endFill();
+      gg.lineStyle(2, 0x8bc99b, 0.55).drawEllipse(o.cx - o.innerRx, o.cy - o.innerRy, o.innerRx * 2, o.innerRy * 2);
+      gg.lineStyle();
+
+      // 分道线数量随横竖屏变化，间距与马身宽度匹配。
+      var lanes = o.lanes, gap = o.laneGap;
+      for (var i = 0; i <= lanes; i++) {
+        var off = (i - lanes / 2) * gap;
+        gg.lineStyle(i === 0 || i === lanes ? 4 : 1.5, i === 0 || i === lanes ? 0xd7b568 : 0x9bd3a6, i === 0 || i === lanes ? 0.9 : 0.55)
+          .drawEllipse(o.cx - o.rx - off, o.cy - o.ry - off * 0.72, (o.rx + off) * 2, (o.ry + off * 0.72) * 2);
+        gg.lineStyle();
+      }
+
+      // 终点格纹与拱门，位于椭圆顶部。
+      var finish = this.ovalPoint(0, (lanes - 1) / 2);
+      var cell = 10;
+      for (var r = 0; r < 2; r++) {
+        for (var c = 0; c < 5; c++) {
+          if ((r + c) % 2 === 0) gg.beginFill(0xffffff, 0.9).drawRect(finish.x - 25 + c * cell, finish.y - 34 + r * cell, cell, cell).endFill();
+        }
+      }
+      gg.lineStyle(5, C.gold, 0.95);
+      gg.moveTo(finish.x - 40, finish.y - 18);
+      gg.lineTo(finish.x - 40, finish.y - 62);
+      gg.lineTo(finish.x + 40, finish.y - 62);
+      gg.lineTo(finish.x + 40, finish.y - 18);
+      gg.lineStyle();
+      gg.beginFill(0x123826, 0.95).drawRoundRect(finish.x - 46, finish.y - 76, 92, 25, 7).endFill();
+      gg.lineStyle(1.5, C.gold, 0.8).drawRoundRect(finish.x - 46, finish.y - 76, 92, 25, 7);
+      gg.lineStyle();
+
+      // 内场装饰：中心徽记、树丛和沙地区。
+      var fieldR = Math.min(o.innerRx, o.innerRy);
+      gg.beginFill(C.gold, 0.16).drawCircle(o.cx, o.cy, fieldR * 0.24).endFill();
+      gg.lineStyle(2, C.gold, 0.45).drawCircle(o.cx, o.cy, fieldR * 0.24);
+      gg.lineStyle();
+      for (var t = 0; t < 6; t++) {
+        var a = t / 6 * Math.PI * 2;
+        var tx = o.cx + Math.cos(a) * o.innerRx * 0.58;
+        var ty = o.cy + Math.sin(a) * o.innerRy * 0.52;
+        gg.beginFill(0x174a31, 1).drawCircle(tx + 3, ty + 4, 13).endFill();
+        gg.beginFill(0x3f8b58, 1).drawCircle(tx, ty, 12).endFill();
+        gg.beginFill(0x63a76b, 0.8).drawCircle(tx - 3, ty - 4, 6).endFill();
+      }
+      if (this.refs.ovalTitle) {
+        this.refs.ovalTitle.x = o.cx;
+        this.refs.ovalTitle.y = o.cy - 18;
+        this.refs.ovalTitle.size = Math.max(18, Math.min(30, this.W / 34));
+        this.refs.ovalSub.x = o.cx;
+        this.refs.ovalSub.y = o.cy + 16;
+        this.refs.ovalSub.size = Math.max(10, Math.min(14, this.W / 80));
+      }
+    },
+
     redrawPlate: function (i) {
       var h = this.horses[i];
-      var pr = Math.max(11, Math.round(this.geo.horseW * 0.16)); // 半径随马宽缩放
+      var horseW = this.mapMode === 'oval' ? this.oval.horseW : this.geo.horseW;
+      var pr = Math.max(11, Math.round(horseW * 0.16)); // 半径随当前赛道的马宽缩放
       var gg = h.plate.graphics;
       gg.clear();
       gg.beginFill(0x000000, 0.35).drawCircle(0, 2, pr + 2).endFill();
@@ -539,6 +686,29 @@
       this.refs.coinsText.text = '金币 ' + (coins === null ? '--' : String(coins));
     },
 
+    placeOvalHorse: function (horse, index, progress, seed) {
+      // 13 匹马依次分配到各条赛道；同道马在起跑前后错开，避免叠成一团。
+      var o = this.oval;
+      var lane = index % o.lanes;
+      var row = Math.floor(index / o.lanes);
+      var delay = row * o.startStep;
+      var wave = progress > 0 && progress < 1 ? Math.sin(progress * 10 + (seed || index)) * 0.0025 : 0;
+      // progress=0 时后排位于起点后方；到达终点后停住，不继续绕圈。
+      var p = Math.min(1, -delay + progress * (1 + delay) + wave);
+      var pt = this.ovalPoint(p, lane);
+      horse.group.x = pt.x;
+      horse.group.y = pt.y;
+      horse.group.rotation = progress >= 1 ? 0 : Math.sin(progress * 18 + index) * 1.8;
+      if (horse.imgSlot) {
+        // angle 增加时，顶部向右、右侧向下、底部向左；素材马头朝右。
+        var facing = -Math.sin(pt.angle) >= 0 ? 1 : -1;
+        horse.imgSlot.__facing = facing;
+        var sc = this.oval.horseW / (horse.imgW || this.oval.horseW);
+        horse.imgSlot.scaleX = facing * sc;
+        horse.imgSlot.scaleY = sc;
+      }
+    },
+
     resetRaceView: function () {
       this.lastLeader = -1;
       for (var i = 0; i < 13; i++) {
@@ -552,10 +722,13 @@
           if (h.frames[f]) h.frames[f].visible = false;
         }
         var geo = this.geo;
-        h.group.x = geo.startX;
-        h.group.y = geo.laneTop + i * geo.laneH + geo.laneH / 2;
+        if (this.mapMode === 'oval') this.placeOvalHorse(h, i, 0, i);
+        else {
+          h.group.x = geo.startX;
+          h.group.y = geo.laneTop + i * geo.laneH + geo.laneH / 2;
+        }
       }
-      this.refs.comment.text = '各就各位…';
+      this.refs.comment.text = this.mapMode === 'oval' ? '圆形赛道 · 各就各位…' : '各就各位…';
     },
 
     /* ---------- 布局 ---------- */
@@ -573,6 +746,7 @@
       var padL = Math.max(0, sf.x), padT = Math.max(0, sf.y);
       var padR = W - sf.x - sf.width;
       var padB = H - sf.y - sf.height;
+      this.padTop = padT;
       this.padBottom = padB;
       this.usableW = W - padL - padR;
       this.cx = padL + this.usableW / 2;
@@ -584,15 +758,18 @@
       for (var rw = 0; rw < 13; rw++) this.redrawRow(rw);
       this.redrawSky();
       this.redrawLanes();
+      this.redrawOval();
       for (var rp = 0; rp < 13; rp++) this.redrawPlate(rp);
 
       // 顶栏
       this.refs.title.x = padL + 34;
       this.refs.title.y = padT + 22;
-      this.refs.coinsBadge.x = W - padR - 190;
-      this.refs.coinsBadge.y = padT + 39;
-      this.refs.lobbyBtn.x = W - padR - 76;
+      this.refs.lobbyBtn.x = W - padR - 68;
       this.refs.lobbyBtn.y = padT + 39;
+      this.mapBtn.x = this.refs.lobbyBtn.x - 108;
+      this.mapBtn.y = padT + 39;
+      this.refs.coinsBadge.x = this.mapBtn.x - 128;
+      this.refs.coinsBadge.y = padT + 39;
 
       // lobby 行内静态马图随行高缩放
       for (var ri = 0; ri < 13; ri++) {
@@ -659,7 +836,7 @@
       var geo = this.geo;
       this.refs.sky.y = 0;
       this.refs.comment.x = this.cx;
-      this.refs.comment.y = geo.commentY;
+      this.refs.comment.y = this.mapMode === 'oval' ? this.oval.commentY : geo.commentY;
       this.refs.standsSlot.x = W - 150;
       this.refs.standsSlot.y = geo.skyY - 10;
       this.refs.cloudSlot1.x = W * 0.22;
@@ -671,22 +848,29 @@
       this.refs.gateSlot.x = geo.startX + 20;
       this.refs.gateSlot.y = Math.max(74, geo.laneTop - 40);
 
+      var horseW = this.mapMode === 'oval' ? this.oval.horseW : geo.horseW;
       for (var k = 0; k < 13; k++) {
         var hh = this.horses[k];
-        hh.plate.y = -geo.horseW * 0.55;
-        hh.num.y = -geo.horseW * 0.55;
-        hh.rank.y = -geo.horseW * 0.55 - 26;
+        hh.plate.y = -horseW * 0.55;
+        hh.num.y = -horseW * 0.55;
+        hh.num.size = Math.max(11, Math.min(15, horseW * 0.30));
+        hh.rank.y = -horseW * 0.55 - 22;
+        hh.rank.size = Math.max(14, Math.min(22, horseW * 0.40));
         // 赛道帧图按加载时的马宽烘焙，旋转后按新泳道高缩放
         if (hh.imgW) {
-          var sc = geo.horseW / hh.imgW;
-          hh.imgSlot.scaleX = sc;
+          var sc = horseW / hh.imgW;
+          hh.imgSlot.scaleX = hh.imgSlot.__facing < 0 ? -sc : sc;
           hh.imgSlot.scaleY = sc;
         }
         if (this.app.state.phase !== 'racing') {
-          hh.group.x = geo.startX;
-          hh.group.y = geo.laneTop + k * geo.laneH + geo.laneH / 2;
+          if (this.mapMode === 'oval') this.placeOvalHorse(hh, k, 0, 0);
+          else {
+            hh.group.x = geo.startX;
+            hh.group.y = geo.laneTop + k * geo.laneH + geo.laneH / 2;
+          }
         }
       }
+      this.applyMapVisibility();
 
       this.refs.bg.x = 0;
       this.refs.bg.y = 0;
@@ -706,9 +890,13 @@
           var ah = s.anim.horses[i]; // anim.horses[i] 与赛道第 i 行一一对应（按 id 查）
           var horse = this.horses[ah.id - 1];
           var p = this.app.pace(s.anim.t, ah.ft, ah.seed);
-          horse.group.x = geo.startX - p * (geo.startX - geo.endX);
-          horse.group.y = geo.laneTop + (ah.id - 1) * geo.laneH + geo.laneH / 2;
-          horse.group.rotation = Math.sin(s.anim.t * 9 + ah.seed) * 2.5;
+          if (this.mapMode === 'oval') {
+            this.placeOvalHorse(horse, ah.id - 1, p, ah.seed);
+          } else {
+            horse.group.x = geo.startX - p * (geo.startX - geo.endX);
+            horse.group.y = geo.laneTop + (ah.id - 1) * geo.laneH + geo.laneH / 2;
+            horse.group.rotation = Math.sin(s.anim.t * 9 + ah.seed) * 2.5;
+          }
           // 帧图静态挂各马 imgSlot（随 group 移动/旋转）：12 帧奔跑循环，12fps（horse.ft 累加 dt）
           var frames = horse.frames;
           if (frames && frames.length) {
