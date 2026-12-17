@@ -29,6 +29,7 @@ const ZHUANGYUAN_DIR = path.join(__dirname, 'games', 'zhuangyuan');
 const SHENGGUAN_DIR = path.join(__dirname, 'games', 'shengguan');
 const THREEA_DIR = path.join(__dirname, 'games', '3a');
 const CHURCH_DIR = path.join(__dirname, 'games', 'church');
+const INITIALD_DIR = path.join(__dirname, 'games', 'initiald');
 
 // 内部子进程端口
 const MAJIANG_PORT = 13000;
@@ -48,6 +49,7 @@ const ZHUANGYUAN_PORT = 13018;
 const SHENGGUAN_PORT = 13019;
 const RIICHI_PORT = 13020;
 const CHURCH_PORT = 13021;
+const INITIALD_PORT = 13022;
 
 // 前缀路由：HTTP 与 WS 共用
 const PROXIES = [
@@ -208,7 +210,7 @@ function requireAuth(req) {
 }
 
 // 游戏入口需要登录后才能访问
-const GAME_PREFIXES = ['/guandan/', '/tiandakeng/', '/majiang/', '/twmj/', '/gdmj/', '/ammj/', '/shengji/', '/paodekuai/', '/dezhou/', '/saima/', '/fruit/', '/xiangqi/', '/dafuweng/', '/zhuangyuan/', '/shengguan/', '/riichi/', '/church/', '/3a/'];
+const GAME_PREFIXES = ['/guandan/', '/tiandakeng/', '/majiang/', '/twmj/', '/gdmj/', '/ammj/', '/shengji/', '/paodekuai/', '/dezhou/', '/saima/', '/fruit/', '/xiangqi/', '/dafuweng/', '/zhuangyuan/', '/shengguan/', '/riichi/', '/church/', '/3a/', '/initiald/'];
 function isGamePath(urlPath) {
   return GAME_PREFIXES.some(p => urlPath === p.slice(0, -1) || urlPath.startsWith(p));
 }
@@ -456,6 +458,13 @@ const server = http.createServer(async (req, res) => {
     serveGameStatic(res, THREEA_DIR, urlPath.slice('/3a/'.length));
     return;
   }
+  if (urlPath === '/initiald') {
+    res.writeHead(308, { Location: '/initiald/' }); res.end(); return;
+  }
+  if (urlPath.startsWith('/initiald/')) {
+    serveGameStatic(res, INITIALD_DIR, urlPath.slice('/initiald/'.length));
+    return;
+  }
 
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('404');
@@ -472,10 +481,11 @@ const DAFUWENG_WS = '/dafuweng/ws';
 const ZHUANGYUAN_WS = '/zhuangyuan/ws';
 const SHENGGUAN_WS = '/shengguan/ws';
 const CHURCH_WS = '/church/ws';
+const INITIALD_WS = '/initiald/ws';
 
 server.on('upgrade', (req, socket, head) => {
   const urlPath = new URL(req.url, 'http://x').pathname;
-  const isGameWs = urlPath === GUANDAN_WS || urlPath === SHENGJI_WS || urlPath === PAODEKUAI_WS || urlPath === DEZHOU_WS || urlPath === SAIMA_WS || urlPath === FRUIT_WS || urlPath === XIANGQI_WS || urlPath === DAFUWENG_WS || urlPath === ZHUANGYUAN_WS || urlPath === SHENGGUAN_WS || urlPath === CHURCH_WS || PROXIES.some(p => urlPath.startsWith(p.prefix));
+  const isGameWs = urlPath === GUANDAN_WS || urlPath === SHENGJI_WS || urlPath === PAODEKUAI_WS || urlPath === DEZHOU_WS || urlPath === SAIMA_WS || urlPath === FRUIT_WS || urlPath === XIANGQI_WS || urlPath === DAFUWENG_WS || urlPath === ZHUANGYUAN_WS || urlPath === SHENGGUAN_WS || urlPath === CHURCH_WS || urlPath === INITIALD_WS || PROXIES.some(p => urlPath.startsWith(p.prefix));
   if (isGameWs && !requireAuth(req)) {
     socket.destroy();
     return;
@@ -524,6 +534,10 @@ server.on('upgrade', (req, socket, head) => {
     proxyWs(req, socket, head, CHURCH_PORT);
     return;
   }
+  if (urlPath === INITIALD_WS) {
+    proxyWs(req, socket, head, INITIALD_PORT);
+    return;
+  }
   for (const p of PROXIES) {
     if (urlPath.startsWith(p.prefix)) {
       req.url = urlPath.slice(p.prefix.length - 1) || '/';
@@ -565,6 +579,7 @@ startGame('zhuangyuan', process.execPath, ['index.mjs'], path.join(__dirname, 'g
 startGame('shengguan', process.execPath, ['index.mjs'], path.join(__dirname, 'games', 'shengguan', 'server'), { PORT: String(SHENGGUAN_PORT), ...SETTLE_ENV });
 startGame('riichi', process.execPath, ['server/index.mjs'], path.join(__dirname, 'games', 'riichi'), { PORT: String(RIICHI_PORT), ...SETTLE_ENV });
 startGame('church', process.execPath, ['index.mjs'], path.join(__dirname, 'games', 'church', 'server'), { PORT: String(CHURCH_PORT), ...SETTLE_ENV });
+startGame('initiald', process.execPath, ['index.mjs'], path.join(__dirname, 'games', 'initiald', 'server'), { PORT: String(INITIALD_PORT), ...SETTLE_ENV });
 
 function shutdown() {
   for (const c of children) c.kill('SIGTERM');
@@ -592,5 +607,6 @@ server.listen(PORT, HOST, () => {
   console.log(`  状元筹   /zhuangyuan/`);
   console.log(`  升官图   /shengguan/`);
   console.log(`  静谧教堂 /church/`);
+  console.log(`  头文字D  /initiald/  （夜跑 /initiald/ws）`);
   console.log(`  港区大作战 /3a/`);
 });
