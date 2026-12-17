@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#04121f">
+<title>打击者1945 · 太平洋空战</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: dark;
+    --ink: #04121f;
+    --deep: #061b2c;
+    --panel: rgba(6, 22, 36, .8);
+    --line: rgba(196, 226, 244, .16);
+    --bone: #eaf3f8;
+    --bone-dim: rgba(234, 243, 248, .62);
+    --amber: #ffbd59;
+    --amber-deep: #e8932f;
+    --red: #ff5a45;
+    --sky: #9fdcff;
+    --mono: "SF Mono", "Menlo", "Consolas", ui-monospace, monospace;
+    --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px);
+    --sar: env(safe-area-inset-right, 0px);
+    --field-w: 100vw;
+  }
+  html, body {
+    margin: 0; height: 100%; height: 100dvh; overflow: hidden;
+    background: var(--ink); color: var(--bone);
+    font-family: var(--sans); touch-action: none; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  button { font-family: inherit; color: inherit; cursor: pointer; }
+  #view { position: fixed; inset: 0; display: block; }
+
+  /* ---------- 顶部常驻 ---------- */
+  .topbar {
+    position: fixed; z-index: 35; top: 0; left: 0; right: 0;
+    display: flex; align-items: center; gap: 10px;
+    padding: calc(10px + var(--sat)) calc(14px + var(--sar)) 10px calc(14px + var(--sal));
+    pointer-events: none;
+  }
+  .topbar > * { pointer-events: auto; }
+  .back {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 34px; padding: 0 12px 0 9px;
+    border-radius: 999px; border: 1px solid var(--line);
+    background: var(--panel); backdrop-filter: blur(8px);
+    color: var(--bone-dim); text-decoration: none; font-size: 12.5px; letter-spacing: .04em;
+  }
+  .back svg { width: 15px; height: 15px; }
+  .back:hover { color: var(--bone); border-color: rgba(255, 189, 89, .5); }
+  .brand { margin-left: 2px; font-size: 12px; letter-spacing: .2em; color: var(--bone-dim); }
+  .brand b { color: var(--amber); font-weight: 700; letter-spacing: .08em; }
+  .top-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .coin-pill, .sound-btn {
+    display: inline-flex; align-items: center; gap: 6px; height: 34px;
+    padding: 0 12px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--panel); backdrop-filter: blur(8px);
+    font: 600 13px var(--mono); color: var(--amber);
+  }
+  .coin-pill svg { width: 15px; height: 15px; }
+  .sound-btn { padding: 0; width: 34px; justify-content: center; color: var(--bone-dim); }
+  .sound-btn svg { width: 16px; height: 16px; }
+  .sound-btn.muted { color: rgba(234, 243, 248, .32); }
+
+  /* ---------- 起跑 / 结算 ---------- */
+  .screen {
+    position: fixed; inset: 0; z-index: 30; display: grid; place-items: center;
+    padding: calc(20px + var(--sat)) 18px calc(20px + var(--sab));
+    background: radial-gradient(120% 90% at 50% 12%, rgba(9, 38, 60, .88), rgba(2, 9, 16, .96) 64%);
+    backdrop-filter: blur(3px);
+  }
+  .screen[hidden] { display: none; }
+  .menu { width: min(560px, 94vw); text-align: center; }
+  .eyebrow { font: 600 10.5px var(--sans); letter-spacing: .42em; color: var(--amber); text-transform: uppercase; }
+  .menu h1 {
+    margin: 10px 0 0; font-size: clamp(46px, 12vw, 88px); line-height: .95; font-weight: 900;
+    letter-spacing: .02em; color: #f4f8fb;
+    text-shadow: 0 0 34px rgba(255, 189, 89, .16), 0 3px 0 rgba(0, 0, 0, .5);
+  }
+  .menu h1 span { color: var(--amber); }
+  .menu .jp { margin-top: 10px; font-size: clamp(11px, 2.6vw, 13px); letter-spacing: .34em; color: rgba(234, 243, 248, .5); }
+  .menu .lead { margin: 20px auto 0; max-width: 440px; font-size: 13.5px; line-height: 1.85; color: var(--bone-dim); }
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-top: 20px; }
+  .chip { padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); background: rgba(234, 243, 248, .04); font-size: 11.5px; color: rgba(234, 243, 248, .74); }
+  .chip b { color: var(--amber); font-family: var(--mono); font-weight: 700; }
+  .primary {
+    margin-top: 26px; min-width: 220px; height: 52px; padding: 0 28px; border: 0; border-radius: 12px;
+    background: linear-gradient(180deg, #ffd88c, var(--amber-deep)); color: #22180a;
+    font-size: 16px; font-weight: 800; letter-spacing: .18em;
+    box-shadow: 0 10px 30px rgba(232, 147, 47, .24), inset 0 -2px 0 rgba(0, 0, 0, .18);
+    transition: transform .15s ease, filter .15s ease;
+  }
+  .primary:hover { transform: translateY(-1px); filter: brightness(1.04); }
+  .primary:active { transform: translateY(0) scale(.99); }
+  .primary:disabled { opacity: .5; cursor: default; transform: none; }
+  .menu .fine { margin-top: 16px; font-size: 10.5px; line-height: 1.7; color: rgba(234, 243, 248, .34); }
+  .best-line { margin-top: 14px; min-height: 16px; font: 600 11px var(--mono); letter-spacing: .1em; color: rgba(255, 189, 89, .72); }
+
+  #resultScreen { z-index: 32; }
+  .result-card {
+    width: min(520px, 94vw); padding: 26px 24px 22px; border-radius: 18px;
+    background: linear-gradient(180deg, rgba(10, 31, 48, .96), rgba(4, 15, 25, .98));
+    border: 1px solid rgba(255, 189, 89, .24);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .06);
+    text-align: center;
+  }
+  .result-title { margin-top: 8px; font-size: 30px; font-weight: 900; letter-spacing: .12em; }
+  .result-title.clear { color: #ffd27d; text-shadow: 0 0 24px rgba(255, 189, 89, .35); }
+  .result-title.over { color: #ff8172; text-shadow: 0 0 24px rgba(255, 90, 69, .3); }
+  .result-sub { margin: 8px 0 0; font-size: 12px; letter-spacing: .14em; color: var(--bone-dim); min-height: 16px; }
+  .result-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin: 20px 0 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--line); }
+  .result-grid div { padding: 11px 6px 12px; background: rgba(6, 20, 33, .9); }
+  .result-grid i { display: block; font: 500 9.5px var(--sans); font-style: normal; letter-spacing: .16em; color: var(--bone-dim); }
+  .result-grid b { display: block; margin-top: 4px; font: 700 17px var(--mono); }
+  .reward-box { margin-top: 16px; padding: 13px 14px; border-radius: 12px; border: 1px solid rgba(255, 189, 89, .2); background: rgba(255, 189, 89, .06); }
+  .reward-box b { display: block; font: 800 22px var(--mono); color: var(--amber); letter-spacing: .04em; }
+  .reward-box p { margin: 6px 0 0; font-size: 11.5px; line-height: 1.65; color: var(--bone-dim); }
+  .result-actions { display: flex; justify-content: center; gap: 10px; margin-top: 18px; }
+  .result-actions button, .result-actions a {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 132px; height: 44px; padding: 0 18px; border-radius: 10px;
+    border: 1px solid var(--line); background: rgba(234, 243, 248, .05);
+    color: var(--bone); text-decoration: none; font-size: 13.5px; letter-spacing: .06em;
+  }
+  .result-actions button { border-color: rgba(255, 189, 89, .42); background: rgba(255, 189, 89, .12); color: var(--amber); font-weight: 700; }
+  .result-actions button:disabled { opacity: .45; }
+
+  /* ---------- 手机炸弹键 ---------- */
+  #bombWrap {
+    position: fixed; z-index: 20; bottom: calc(20px + var(--sab));
+    right: calc((100vw - var(--field-w)) / 2 + 16px + var(--sar));
+  }
+  #bombWrap[hidden] { display: none; }
+  #btnBomb {
+    position: relative; width: 74px; height: 74px; border-radius: 50%;
+    border: 1.5px solid rgba(255, 189, 89, .5);
+    background: radial-gradient(circle at 50% 38%, rgba(255, 189, 89, .22), rgba(6, 22, 36, .82) 70%);
+    color: var(--amber); font: 700 13px var(--sans); letter-spacing: .06em;
+    display: grid; place-items: center; line-height: 1.15;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .35), inset 0 0 18px rgba(255, 189, 89, .08);
+  }
+  #btnBomb small { display: block; font: 500 8.5px var(--sans); letter-spacing: .18em; color: rgba(255, 189, 89, .55); }
+  #btnBomb b {
+    position: absolute; top: -5px; right: -3px; min-width: 22px; height: 22px;
+    border-radius: 11px; display: grid; place-items: center;
+    background: rgba(255, 90, 69, .92); color: #fff; font: 700 12px var(--mono);
+  }
+  #btnBomb:active { transform: scale(.94); }
+  #btnBomb:disabled { opacity: .38; }
+
+  #toast {
+    position: fixed; z-index: 40; left: 50%; top: 22%; transform: translate(-50%, -6px);
+    padding: 9px 16px; border-radius: 10px; background: rgba(6, 20, 33, .94);
+    border: 1px solid rgba(255, 189, 89, .35); color: var(--bone);
+    font-size: 12.5px; letter-spacing: .03em; opacity: 0; pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease; max-width: 82vw; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 860px), (max-height: 620px) {
+    .brand { display: none; }
+    .result-card { padding: 20px 16px 18px; }
+    .result-title { font-size: 25px; }
+    .result-grid b { font-size: 15px; }
+  }
+  @media (max-width: 560px) {
+    .coin-pill { padding: 0 9px; font-size: 12px; }
+    .menu .lead { font-size: 12.5px; }
+    .result-grid { grid-template-columns: repeat(2, 1fr); }
+    .result-actions button, .result-actions a { min-width: 118px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .primary, #toast { transition: none; }
+  }
+  /* 横屏 / 矮屏：压缩标题页与结算页，避免按钮被裁掉 */
+  @media (max-height: 540px) {
+    .screen {
+      padding: calc(8px + var(--sat)) 16px calc(8px + var(--sab));
+    }
+    .menu h1 { font-size: clamp(40px, 12vh, 62px); }
+    .menu .eyebrow { font-size: 9px; letter-spacing: .32em; }
+    .menu .jp { margin-top: 4px; font-size: 10.5px; letter-spacing: .24em; }
+    .menu .lead { margin-top: 9px; font-size: 11.5px; line-height: 1.6; max-width: 560px; }
+    .chips { margin-top: 9px; gap: 5px; }
+    .chip { padding: 4px 8px; font-size: 10.5px; }
+    .best-line { margin-top: 6px; font-size: 10px; }
+    .primary { margin-top: 12px; height: 42px; min-width: 190px; font-size: 14px; }
+    .menu .fine { display: none; }
+    #btnBomb { width: 60px; height: 60px; font-size: 11px; }
+    #btnBomb small { font-size: 7.5px; }
+    #bombWrap { bottom: calc(12px + var(--sab)); }
+    .result-card { padding: 14px 16px; }
+    .result-title { font-size: 22px; }
+    .result-grid { margin-top: 10px; }
+    .reward-box { margin-top: 10px; padding: 8px 12px; }
+    .result-actions { margin-top: 10px; }
+    .result-actions button, .result-actions a { height: 38px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="太平洋空战"></canvas>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M15 8.5c-.7-.8-1.7-1.2-3-1.2-1.7 0-3 1-3 2.3 0 3.3 6 1.6 6 4.8 0 1.4-1.3 2.4-3.2 2.4-1.4 0-2.6-.5-3.4-1.4M12 5v14"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 8.5a4.5 4.5 0 0 1 0 7"/></symbol>
+</svg>
+
+<header class="topbar">
+  <a class="back" href="/"><svg><use href="#i-back"/></svg>大厅</a>
+  <span class="brand"><b>打击者1945</b> · 太平洋</span>
+  <div class="top-right">
+    <span class="coin-pill" title="我的金币"><svg><use href="#i-coin"/></svg><b id="coins">--</b></span>
+    <button class="sound-btn" id="soundBtn" aria-label="切换声音" aria-pressed="false" title="声音"><svg><use href="#i-sound"/></svg></button>
+  </div>
+</header>
+
+<section class="screen" id="startScreen">
+  <div class="menu">
+    <p class="eyebrow">Strikers · 1945 · 太平洋战线</p>
+    <h1>打击者<span>1945</span></h1>
+    <p class="jp">太平洋 · 空战</p>
+    <p class="lead">驾驶 P-38 双发战斗机升空，迎战零式编队、俯冲轰炸机与四发重爆。自动开火，吃满火力，用炸弹清出一条生路。</p>
+    <div class="chips" id="controlChips">
+      <span class="chip"><b>方向键 / 鼠标</b> 移动</span>
+      <span class="chip"><b>自动</b> 射击</span>
+      <span class="chip"><b>空格</b> 炸弹</span>
+      <span class="chip"><b>Enter</b> 出击</span>
+    </div>
+    <div class="best-line" id="startBest"></div>
+    <button class="primary" id="startBtn" disabled>连接中…</button>
+    <p class="fine">按得分与首领击破结算金币，每局只结算一次。<br>粉丝向同人小游戏，与作品版权方无关联。</p>
+  </div>
+</section>
+
+<section class="screen" id="resultScreen" hidden>
+  <div class="result-card">
+    <p class="eyebrow" id="resultEyebrow">Sortie Result · 出击结果</p>
+    <div class="result-title" id="resultTitle">出击结束</div>
+    <p class="result-sub" id="resultSub"></p>
+    <div class="result-grid">
+      <div><i>得分</i><b id="resultScore">0</b></div>
+      <div><i>击坠</i><b id="resultKills">0</b></div>
+      <div><i>用时</i><b id="resultTime">0:00</b></div>
+      <div><i>首领</i><b id="resultBoss">未击破</b></div>
+    </div>
+    <div class="reward-box">
+      <b id="resultReward">结算中…</b>
+      <p id="resultNote"></p>
+    </div>
+    <div class="result-actions">
+      <button id="againBtn">再次出击</button>
+      <a href="/">返回大厅</a>
+    </div>
+  </div>
+</section>
+
+<div id="bombWrap" hidden>
+  <button id="btnBomb" aria-label="投掷炸弹">炸弹<small>BOMB</small><b id="bombCount">2</b></button>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* 手机全屏：进入页面即尝试；浏览器要求用户手势时，在首次触摸/点击（捕获阶段）补触发 */
+(function () {
+  var el = document.documentElement;
+  if (!el.requestFullscreen) return;
+  if (!window.matchMedia || !matchMedia('(pointer: coarse)').matches) return;
+  if (window.innerWidth > 900) return;
+  var tried = false;
+  function enter() {
+    if (document.fullscreenElement) return;
+    var p = el.requestFullscreen();
+    if (p && p.catch) p.catch(function () {});
+  }
+  function firstGesture() {
+    if (tried || document.fullscreenElement) return;
+    tried = true;
+    enter();
+  }
+  window.addEventListener('touchend', firstGesture, { capture: true, passive: true });
+  window.addEventListener('pointerup', firstGesture, { capture: true, passive: true });
+  window.addEventListener('click', firstGesture, { capture: true });
+  enter();
+})();
+</script>
+<script type="module" src="src/game.js"></script>
+</body>
+</html>
