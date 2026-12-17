@@ -198,6 +198,7 @@
       DFW.UI.lastDiceKey = '';
       DFW.UI.dicePop = 0;
       DFW.UI.diceAnim = null;
+      DFW.UI.pendingMoves = [null, null, null];
       DFW.UI.resetDiceNodes();
       if (DFW.UI.scene3d) DFW.UI.scene3d.resetPlayers();
       DFW.UI.closeOverlay();
@@ -214,6 +215,7 @@
       s.ask = null;
       DFW.UI.closeBuy();
       DFW.UI.diceAnim = null;
+      DFW.UI.pendingMoves = [null, null, null];
       DFW.UI.resetDiceNodes();
       DFW.UI.openMenu();
       DFW.UI.sync();

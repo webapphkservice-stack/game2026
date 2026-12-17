@@ -122,6 +122,7 @@
     dicePop: 0,
     diceAnim: null,
     diceNodes: [],
+    pendingMoves: [null, null, null],
     lastDiceKey: '',
     scene3d: null,
     sceneLoading: null,
@@ -146,6 +147,7 @@
       this.anims = [null, null, null];
       this.diceAnim = null;
       this.diceNodes = [];
+      this.pendingMoves = [null, null, null];
       this.overlayNodes = [];
       this.buyNodes = [];
       this.buttons = [];
@@ -1203,6 +1205,7 @@
         this.dicePop = 0.24;
         this.refs.diceSum.text = anim.finalDice[0] + ' + ' + anim.finalDice[1] + ' = ' + (anim.finalDice[0] + anim.finalDice[1]) + ' 点';
         this.redrawDice();
+        this.flushPendingMoves();
       }
     },
 
@@ -1228,6 +1231,11 @@
 
     animatePath: function (playerId, path, jump) {
       if (!path || !path.length || !this.cs) return;
+      // 低帧率设备可能在同一帧收到 dice 和 move；等骰子落定后再开始移动。
+      if (this.diceAnim) {
+        this.pendingMoves[playerId] = { path: path.slice(), jump: !!jump };
+        return;
+      }
       var spr = this.tokens[playerId];
       if (!spr) return;
       this.finishAnim(playerId);
@@ -1265,6 +1273,16 @@
 
     finishAllAnims: function () {
       for (var i = 0; i < 3; i++) this.finishAnim(i);
+    },
+
+    flushPendingMoves: function () {
+      if (this.diceAnim) return;
+      for (var i = 0; i < this.pendingMoves.length; i++) {
+        var pending = this.pendingMoves[i];
+        if (!pending) continue;
+        this.pendingMoves[i] = null;
+        this.animatePath(i, pending.path, pending.jump);
+      }
     },
 
     /* ---------- 同步 ---------- */
@@ -1424,6 +1442,7 @@
       } else {
         this.diceAnim = null;
         this.dicePop = 0;
+        this.pendingMoves = [null, null, null];
         this.resetDiceNodes();
         this.refs.diceSum.text = '';
       }
