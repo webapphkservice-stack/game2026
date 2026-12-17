@@ -28,6 +28,7 @@ const DAFUWENG_DIR = path.join(__dirname, 'games', 'dafuweng');
 const ZHUANGYUAN_DIR = path.join(__dirname, 'games', 'zhuangyuan');
 const SHENGGUAN_DIR = path.join(__dirname, 'games', 'shengguan');
 const THREEA_DIR = path.join(__dirname, 'games', '3a');
+const CHURCH_DIR = path.join(__dirname, 'games', 'church');
 
 // 内部子进程端口
 const MAJIANG_PORT = 13000;
@@ -46,6 +47,7 @@ const DAFUWENG_PORT = 13017;
 const ZHUANGYUAN_PORT = 13018;
 const SHENGGUAN_PORT = 13019;
 const RIICHI_PORT = 13020;
+const CHURCH_PORT = 13021;
 
 // 前缀路由：HTTP 与 WS 共用
 const PROXIES = [
@@ -206,7 +208,7 @@ function requireAuth(req) {
 }
 
 // 游戏入口需要登录后才能访问
-const GAME_PREFIXES = ['/guandan/', '/tiandakeng/', '/majiang/', '/twmj/', '/gdmj/', '/ammj/', '/shengji/', '/paodekuai/', '/dezhou/', '/saima/', '/fruit/', '/xiangqi/', '/dafuweng/', '/zhuangyuan/', '/shengguan/', '/riichi/', '/3a/'];
+const GAME_PREFIXES = ['/guandan/', '/tiandakeng/', '/majiang/', '/twmj/', '/gdmj/', '/ammj/', '/shengji/', '/paodekuai/', '/dezhou/', '/saima/', '/fruit/', '/xiangqi/', '/dafuweng/', '/zhuangyuan/', '/shengguan/', '/riichi/', '/church/', '/3a/'];
 function isGamePath(urlPath) {
   return GAME_PREFIXES.some(p => urlPath === p.slice(0, -1) || urlPath.startsWith(p));
 }
@@ -440,6 +442,13 @@ const server = http.createServer(async (req, res) => {
     serveGameStatic(res, SHENGGUAN_DIR, urlPath.slice('/shengguan/'.length));
     return;
   }
+  if (urlPath === '/church') {
+    res.writeHead(308, { Location: '/church/' }); res.end(); return;
+  }
+  if (urlPath.startsWith('/church/')) {
+    serveGameStatic(res, CHURCH_DIR, urlPath.slice('/church/'.length));
+    return;
+  }
   if (urlPath === '/3a') {
     res.writeHead(308, { Location: '/3a/' }); res.end(); return;
   }
@@ -462,10 +471,11 @@ const XIANGQI_WS = '/xiangqi/ws';
 const DAFUWENG_WS = '/dafuweng/ws';
 const ZHUANGYUAN_WS = '/zhuangyuan/ws';
 const SHENGGUAN_WS = '/shengguan/ws';
+const CHURCH_WS = '/church/ws';
 
 server.on('upgrade', (req, socket, head) => {
   const urlPath = new URL(req.url, 'http://x').pathname;
-  const isGameWs = urlPath === GUANDAN_WS || urlPath === SHENGJI_WS || urlPath === PAODEKUAI_WS || urlPath === DEZHOU_WS || urlPath === SAIMA_WS || urlPath === FRUIT_WS || urlPath === XIANGQI_WS || urlPath === DAFUWENG_WS || urlPath === ZHUANGYUAN_WS || urlPath === SHENGGUAN_WS || PROXIES.some(p => urlPath.startsWith(p.prefix));
+  const isGameWs = urlPath === GUANDAN_WS || urlPath === SHENGJI_WS || urlPath === PAODEKUAI_WS || urlPath === DEZHOU_WS || urlPath === SAIMA_WS || urlPath === FRUIT_WS || urlPath === XIANGQI_WS || urlPath === DAFUWENG_WS || urlPath === ZHUANGYUAN_WS || urlPath === SHENGGUAN_WS || urlPath === CHURCH_WS || PROXIES.some(p => urlPath.startsWith(p.prefix));
   if (isGameWs && !requireAuth(req)) {
     socket.destroy();
     return;
@@ -510,6 +520,10 @@ server.on('upgrade', (req, socket, head) => {
     proxyWs(req, socket, head, SHENGGUAN_PORT);
     return;
   }
+  if (urlPath === CHURCH_WS) {
+    proxyWs(req, socket, head, CHURCH_PORT);
+    return;
+  }
   for (const p of PROXIES) {
     if (urlPath.startsWith(p.prefix)) {
       req.url = urlPath.slice(p.prefix.length - 1) || '/';
@@ -550,6 +564,7 @@ startGame('dafuweng', process.execPath, ['index.mjs'], path.join(__dirname, 'gam
 startGame('zhuangyuan', process.execPath, ['index.mjs'], path.join(__dirname, 'games', 'zhuangyuan', 'server'), { PORT: String(ZHUANGYUAN_PORT), ...SETTLE_ENV });
 startGame('shengguan', process.execPath, ['index.mjs'], path.join(__dirname, 'games', 'shengguan', 'server'), { PORT: String(SHENGGUAN_PORT), ...SETTLE_ENV });
 startGame('riichi', process.execPath, ['server/index.mjs'], path.join(__dirname, 'games', 'riichi'), { PORT: String(RIICHI_PORT), ...SETTLE_ENV });
+startGame('church', process.execPath, ['index.mjs'], path.join(__dirname, 'games', 'church', 'server'), { PORT: String(CHURCH_PORT), ...SETTLE_ENV });
 
 function shutdown() {
   for (const c of children) c.kill('SIGTERM');
@@ -576,5 +591,6 @@ server.listen(PORT, HOST, () => {
   console.log(`  大富翁   /dafuweng/`);
   console.log(`  状元筹   /zhuangyuan/`);
   console.log(`  升官图   /shengguan/`);
+  console.log(`  静谧教堂 /church/`);
   console.log(`  港区大作战 /3a/`);
 });

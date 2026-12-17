@@ -3,6 +3,8 @@ node_modules/
 *.log
 .env
 data/users.json
+data/church.json
+data/church.json.*.tmp
 .screenshots/
 .trae-html-share-packages/
 .trae/

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#171d1b">
+<title>静谧教堂 · 游戏大厅</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="public/styles.css">
+</head>
+<body>
+<svg class="icon-defs" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol>
+  <symbol id="i-pray" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2.5"/><path d="M12 8v6m0-3-4 4m4-4 4 4M7 21l5-7 5 7"/></symbol>
+  <symbol id="i-seat" viewBox="0 0 24 24"><path d="M6 11V5h12v6M5 11h14v6H5zM7 17v4m10-4v4"/></symbol>
+  <symbol id="i-candle" viewBox="0 0 24 24"><path d="M12 3c3 3 2 5 0 5s-3-2 0-5ZM9 10h6v11H9zM7 21h10"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Zm0 0v14"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H5l-3 2 1-5a9 9 0 1 1 18-5Z"/></symbol>
+  <symbol id="i-gift" viewBox="0 0 24 24"><path d="M3 10h18v11H3zM2 6h20v4H2zM12 6v15M12 6H8.5a2.5 2.5 0 1 1 0-5C11 1 12 6 12 6Zm0 0h3.5a2.5 2.5 0 1 0 0-5C13 1 12 6 12 6Z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 8.5c-.7-.8-1.7-1.2-3-1.2-1.7 0-3 1-3 2.3 0 3.3 6 1.6 6 4.8 0 1.4-1.3 2.4-3.2 2.4-1.4 0-2.6-.5-3.4-1.4M12 5v14"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z M22 2 11 13"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V3h8v3m3 0-1 15H6L5 6m5 4v7m4-7v7"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 9l11-2"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+</svg>
+
+<div id="app">
+  <header class="topbar">
+    <a class="icon-button back" href="/" aria-label="返回游戏大厅" title="返回大厅"><svg><use href="#i-back"/></svg><span>大厅</span></a>
+    <div class="heading">
+      <p class="eyebrow">SANCTUARY · 静谧之所</p>
+      <h1>静谧教堂</h1>
+    </div>
+    <div class="top-actions">
+      <span class="online-pill"><svg><use href="#i-users"/></svg><b id="onlineCount">1</b><span>人在此</span></span>
+      <span class="coin-pill" title="我的金币"><svg><use href="#i-coin"/></svg><b id="coins">--</b></span>
+      <button class="icon-button" id="bellBtn" aria-label="敲响教堂钟声" title="敲钟"><svg><use href="#i-bell"/></svg></button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="sanctuary" id="sanctuary" aria-label="教堂大厅">
+      <div class="connection" id="connection">正在连接教堂…</div>
+      <div class="world" id="world">
+        <svg class="architecture" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <defs>
+            <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#343d38"/><stop offset=".62" stop-color="#596057"/><stop offset="1" stop-color="#34372f"/></linearGradient>
+            <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#625c4e"/><stop offset="1" stop-color="#302e29"/></linearGradient>
+            <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6d4931"/><stop offset="1" stop-color="#352419"/></linearGradient>
+            <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f2d99a"/><stop offset=".5" stop-color="#a9823d"/><stop offset="1" stop-color="#e4c477"/></linearGradient>
+            <radialGradient id="windowGlow"><stop stop-color="#f5d998" stop-opacity=".5"/><stop offset="1" stop-color="#f5d998" stop-opacity="0"/></radialGradient>
+            <linearGradient id="glassBlue" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8fb9c3"/><stop offset=".5" stop-color="#426c79"/><stop offset="1" stop-color="#d1a95d"/></linearGradient>
+            <linearGradient id="glassRed" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d69278"/><stop offset=".5" stop-color="#854c50"/><stop offset="1" stop-color="#c5a35d"/></linearGradient>
+            <filter id="softGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="10"/></filter>
+          </defs>
+
+          <rect width="1200" height="760" fill="url(#wall)"/>
+          <ellipse cx="600" cy="250" rx="440" ry="260" fill="url(#windowGlow)"/>
+          <!-- 拱顶与石柱 -->
+          <g fill="none" stroke="#252e2a" stroke-width="22" opacity=".72">
+            <path d="M80 470V210Q80 70 220 70H980Q1120 70 1120 210V470"/>
+            <path d="M245 430V230Q245 126 350 126H850Q955 126 955 230V430" stroke-width="14"/>
+          </g>
+          <g fill="#3c4640" stroke="#73786a" stroke-width="2">
+            <path d="M105 190h54v320h-54zM1041 190h54v320h-54z"/>
+            <path d="M112 190h40v18h-40zM1048 190h40v18h-40z" fill="#858779"/>
+            <path d="M91 492h82v28H91zM1027 492h82v28h-82z" fill="#777667"/>
+          </g>
+          <!-- 彩色玻璃窗 -->
+          <g stroke="#2b3431" stroke-width="8">
+            <path d="M475 300V165Q475 91 600 65Q725 91 725 165V300Z" fill="url(#glassBlue)"/>
+            <path d="M180 305V190Q180 135 250 116Q320 135 320 190V305Z" fill="url(#glassRed)"/>
+            <path d="M880 305V190Q880 135 950 116Q1020 135 1020 190V305Z" fill="url(#glassRed)"/>
+          </g>
+          <g fill="none" stroke="#303a35" stroke-width="5">
+            <path d="M600 78v222M480 184h240M505 126l190 130M695 126 505 256"/>
+            <circle cx="600" cy="157" r="42"/>
+            <path d="M250 122v180M184 211h132M950 122v180M884 211h132"/>
+          </g>
+          <g fill="#f4dca2" opacity=".7"><circle cx="600" cy="157" r="16"/><circle cx="250" cy="209" r="9"/><circle cx="950" cy="209" r="9"/></g>
+          <!-- 祭坛与十字架 -->
+          <g>
+            <path d="M405 350h390l52 78H353Z" fill="#777466" stroke="#a29a83" stroke-width="2"/>
+            <path d="M385 420h430v30H385zM360 449h480v22H360z" fill="#4c4d43"/>
+            <path d="M579 184h42v52h52v40h-52v88h-42v-88h-52v-40h52Z" fill="url(#gold)" stroke="#6e572d" stroke-width="3"/>
+            <path d="M465 323h270v85H465z" fill="url(#wood)" stroke="#a17b4b" stroke-width="3"/>
+            <path d="M450 318h300v18H450z" fill="#8b6441"/>
+            <path d="M570 342h60v66h-60z" fill="#e6dcc3" opacity=".9"/>
+            <path d="M580 354h40m-40 10h40m-40 10h28" stroke="#8d826a" stroke-width="2"/>
+            <g fill="#f4d487"><ellipse cx="493" cy="306" rx="18" ry="28" filter="url(#softGlow)"/><ellipse cx="707" cy="306" rx="18" ry="28" filter="url(#softGlow)"/></g>
+            <g fill="#f7e6b5"><path d="M488 286h10v35h-10zM702 286h10v35h-10z"/></g>
+          </g>
+          <!-- 地面与中央通道 -->
+          <path d="M0 468h1200v292H0Z" fill="url(#floor)"/>
+          <path d="M510 468h180l160 292H350Z" fill="#8a8170" opacity=".45"/>
+          <path d="M540 468h120l72 292H468Z" fill="#b1a58b" opacity=".18"/>
+          <g stroke="#d0c3a4" stroke-width="2" opacity=".18">
+            <path d="M0 520h1200M0 590h1200M0 680h1200"/>
+            <path d="m430 468-90 292M770 468l90 292M520 468l-30 292M680 468l30 292"/>
+          </g>
+          <!-- 两侧烛台与心愿墙的视觉提示 -->
+          <g transform="translate(158 405)">
+            <path d="M0 45v105m-28 0h56M-20 50h40l-6 20h-28Z" fill="#3c3327" stroke="#a1844c" stroke-width="3"/>
+            <g fill="#f4cf76"><ellipse cx="-12" cy="32" rx="8" ry="15" filter="url(#softGlow)"/><ellipse cx="12" cy="26" rx="8" ry="15" filter="url(#softGlow)"/><circle cx="-12" cy="34" r="4"/><circle cx="12" cy="28" r="4"/></g>
+          </g>
+          <g transform="translate(1010 390)">
+            <rect x="-62" y="0" width="124" height="112" rx="5" fill="#382c22" stroke="#9a7a45" stroke-width="4"/>
+            <g fill="#e7d8b8"><rect x="-45" y="18" width="34" height="25" transform="rotate(-5 -28 30)"/><rect x="8" y="15" width="36" height="27" transform="rotate(6 26 28)"/><rect x="-12" y="54" width="38" height="28" transform="rotate(-3 7 68)"/></g>
+          </g>
+          <!-- 长椅背景，座位交互由 HTML 覆盖层负责 -->
+          <g fill="url(#wood)" stroke="#241912" stroke-width="3">
+            <g id="pewArtwork">
+              <path d="M250 500h250v24H250zM700 500h250v24H700z"/>
+              <path d="M242 535h266v18H242zM692 535h266v18H692z"/>
+              <path d="M230 575h278v20H230zM692 575h278v20H692z"/>
+              <path d="M218 620h290v22H218zM692 620h290v22H692z"/>
+              <path d="M205 672h303v24H205zM692 672h303v24H692z"/>
+              <path d="M192 728h316v26H192zM692 728h316v26H692z"/>
+            </g>
+          </g>
+          <g fill="#1e1712" opacity=".55"><path d="M250 524h250v8H250zM700 524h250v8H700zM242 553h266v7H242zM692 553h266v7H692zM230 595h278v8H230zM692 595h278v8H692zM218 642h290v8H218zM692 642h290v8H692zM205 696h303v9H205zM692 696h303v9H692z"/></g>
+        </svg>
+
+        <div id="seatLayer" class="seat-layer"></div>
+        <div id="playerLayer" class="player-layer" aria-live="polite"></div>
+
+        <button class="world-hotspot candle-hotspot" id="candleHotspot" aria-label="到烛台点蜡烛">
+          <span class="hotspot-glow"></span><span class="hotspot-label">烛台 · 点烛</span>
+        </button>
+        <button class="world-hotspot wall-hotspot" id="wallHotspot" aria-label="查看心愿墙">
+          <span class="hotspot-glow"></span><span class="hotspot-label">心愿墙</span>
+        </button>
+        <button class="world-hotspot book-hotspot" id="bookHotspot" aria-label="翻阅经文">
+          <span class="hotspot-glow"></span><span class="hotspot-label">经文台</span>
+        </button>
+        <div class="altar-caption"><span>愿这里成为你片刻的安宁</span></div>
+        <div class="walk-hint" id="walkHint">点击中央通道或空地，可安静走动</div>
+      </div>
+    </section>
+
+    <aside class="side-panel" aria-label="教堂动态">
+      <div class="panel-tabs" role="tablist">
+        <button class="active" data-tab="prayers" role="tab" aria-selected="true">心愿墙</button>
+        <button data-tab="candles" role="tab" aria-selected="false">烛光</button>
+        <button data-tab="people" role="tab" aria-selected="false">信众</button>
+      </div>
+      <div class="verse-card">
+        <svg><use href="#i-book"/></svg>
+        <p id="dailyVerse">“你们要安静，要知道我是神。”</p>
+        <span id="verseSource">诗篇 46:10</span>
+      </div>
+      <div class="panel-list" id="panelList"></div>
+      <button class="text-button panel-chat" id="openChat"><svg><use href="#i-chat"/></svg><span>安静交流</span><i id="chatPreview">和身边的人说句话</i></button>
+    </aside>
+  </main>
+
+  <nav class="action-dock" aria-label="教堂活动">
+    <button data-action="pray" id="prayBtn"><svg><use href="#i-pray"/></svg><span>祈祷</span></button>
+    <button data-action="stand" id="standBtn"><svg><use href="#i-seat"/></svg><span>落座</span></button>
+    <button data-action="candle"><svg><use href="#i-candle"/></svg><span>点烛</span></button>
+    <button data-action="scripture"><svg><use href="#i-book"/></svg><span>经文</span></button>
+    <button data-action="prayers"><svg><use href="#i-heart"/></svg><span>心愿墙</span></button>
+    <button data-action="chat"><svg><use href="#i-chat"/></svg><span>交流</span></button>
+    <button data-action="offering"><svg><use href="#i-gift"/></svg><span>奉献</span></button>
+  </nav>
+</div>
+
+<div class="modal-mask" id="modalMask" hidden>
+  <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1">
+    <header><div><p class="modal-eyebrow" id="modalEyebrow">SANCTUARY</p><h2 id="modalTitle"></h2></div><button class="icon-button" id="modalClose" aria-label="关闭"><svg><use href="#i-close"/></svg></button></header>
+    <div class="modal-body" id="modalBody"></div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="public/app.mjs"></script>
+</body>
+</html>
