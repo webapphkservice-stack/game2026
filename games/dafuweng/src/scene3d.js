@@ -1,5 +1,6 @@
 /* 大富翁 3D 棋盘：低多边形人物与建筑。只负责表现，不参与掷骰、购买或结算。 */
 import * as THREE from '../vendor/three.module.min.js';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 
 const N = 28;
 const CELL = 1;
@@ -172,11 +173,15 @@ function createBuilding(cell, index) {
   const root = new THREE.Group();
   const price = cell.price || 60;
   const group = groupColor(price);
-  const wall = standard(0xc8d5dc);
-  const trim = standard(0xf1e6ca);
-  const roofMat = standard(group);
-  const glass = standard(0x18384c, { roughness: 0.3, metalness: 0.22, emissive: 0x0b2638, emissiveIntensity: 0.35 });
-  const door = standard(0x49382b);
+  const wall = standard(index % 3 === 0 ? 0xd8cfba : index % 3 === 1 ? 0xc4d4d8 : 0xd7dfe2);
+  const trim = standard(0xf2e8d2);
+  const roofMat = standard(group, { roughness: 0.66 });
+  const ownerMat = standard(group, { roughness: 0.58, metalness: 0.08 });
+  const glass = standard(0x173d55, { roughness: 0.24, metalness: 0.28, emissive: 0x0a3046, emissiveIntensity: 0.42 });
+  const door = standard(0x49352a);
+  const dark = standard(0x263746, { roughness: 0.8, metalness: 0.08 });
+  const brass = standard(0xd6b25f, { roughness: 0.36, metalness: 0.48 });
+  const awning = standard(index % 2 ? 0xf0dfbd : 0xd86658);
 
   // 所有建筑都沿地块外边布置，给前景人物留出空间。
   root.userData.price = price;
@@ -185,46 +190,170 @@ function createBuilding(cell, index) {
   root.userData.ownerId = undefined;
 
   if (price <= 120) {
-    const bodyH = 0.32;
-    box(root, wall, 0.54, bodyH, 0.40, 0, 0.08 + bodyH / 2, -0.06);
-    const roof = mesh(new THREE.ConeGeometry(0.43, 0.25, 4), roofMat, root, 0, 0.08 + bodyH + 0.125, -0.06);
-    roof.rotation.y = Math.PI / 4;
-    box(root, door, 0.105, 0.18, 0.025, 0, 0.17, 0.153);
-    [-0.17, 0.17].forEach((x) => box(root, glass, 0.09, 0.09, 0.025, x, 0.25, 0.153));
-    box(root, trim, 0.60, 0.045, 0.46, 0, 0.09, -0.06);
-  } else if (price <= 220) {
-    const bodyH = 0.48;
-    box(root, wall, 0.56, bodyH, 0.42, 0, 0.08 + bodyH / 2, -0.06);
-    box(root, roofMat, 0.60, 0.075, 0.46, 0, 0.08 + bodyH + 0.035, -0.06);
-    box(root, door, 0.12, 0.21, 0.025, 0, 0.185, 0.163);
-    [-0.17, 0.17].forEach((x) => {
-      box(root, glass, 0.10, 0.11, 0.025, x, 0.24, 0.163);
-      box(root, glass, 0.10, 0.11, 0.025, x, 0.42, 0.163);
+    const bodyH = 0.30;
+    const top = 0.08 + bodyH;
+    box(root, wall, 0.52, bodyH, 0.38, 0, 0.08 + bodyH / 2, -0.07);
+    box(root, trim, 0.58, 0.055, 0.44, 0, 0.105, -0.07);
+
+    // 双坡屋顶：用三棱柱替代四棱锥，更像住宅而不是帐篷。
+    const roofShape = new THREE.Shape();
+    roofShape.moveTo(-0.32, 0);
+    roofShape.lineTo(0.32, 0);
+    roofShape.lineTo(0, 0.235);
+    roofShape.closePath();
+    const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 0.46, bevelEnabled: false, steps: 1 });
+    roofGeo.translate(0, 0, -0.23);
+    const roof = mesh(roofGeo, roofMat, root, 0, top, -0.07);
+    roof.castShadow = true;
+    box(root, dark, 0.075, 0.20, 0.075, 0.17, top + 0.18, -0.13);
+    box(root, trim, 0.095, 0.035, 0.095, 0.17, top + 0.285, -0.13);
+
+    // 门、门把手、台阶与两侧百叶窗。
+    box(root, door, 0.105, 0.185, 0.028, 0, 0.18, 0.133);
+    mesh(new THREE.SphereGeometry(0.012, 6, 5), brass, root, 0.034, 0.18, 0.153);
+    box(root, trim, 0.15, 0.025, 0.10, 0, 0.09, 0.17);
+    [-0.175, 0.175].forEach((x) => {
+      box(root, glass, 0.095, 0.095, 0.026, x, 0.245, 0.128);
+      box(root, trim, 0.12, 0.018, 0.035, x, 0.303, 0.135);
+      box(root, trim, 0.12, 0.018, 0.035, x, 0.187, 0.135);
+      [-1, 1].forEach((side) => box(root, roofMat, 0.025, 0.11, 0.025, x + side * 0.066, 0.245, 0.137));
     });
+
+    // 小花箱与灌木，增加生活气息。
+    [-0.175, 0.175].forEach((x) => {
+      box(root, door, 0.12, 0.035, 0.055, x, 0.175, 0.158);
+      mesh(new THREE.IcosahedronGeometry(0.042, 0), standard(0x4d8a62), root, x - 0.025, 0.208, 0.16);
+      mesh(new THREE.IcosahedronGeometry(0.034, 0), standard(0x6aa575), root, x + 0.025, 0.202, 0.16);
+    });
+  } else if (price <= 220) {
+    const bodyH = 0.46;
+    const top = 0.08 + bodyH;
+    box(root, wall, 0.56, bodyH, 0.42, 0, 0.08 + bodyH / 2, -0.06);
+    box(root, trim, 0.60, 0.06, 0.46, 0, 0.11, -0.06);
     box(root, trim, 0.59, 0.035, 0.45, 0, 0.34, -0.06);
-  } else {
-    const bodyH = price >= 300 ? 0.78 : 0.62;
-    box(root, wall, 0.50, bodyH, 0.40, 0, 0.08 + bodyH / 2, -0.07);
-    box(root, glass, 0.34, bodyH * 0.70, 0.026, 0, 0.12 + bodyH * 0.50, 0.142);
-    for (let row = 0; row < 3; row++) {
-      const y = 0.25 + row * (bodyH * 0.20);
-      [-0.17, 0.17].forEach((x) => box(root, glass, 0.075, 0.09, 0.028, x, y, 0.145));
+    box(root, roofMat, 0.61, 0.085, 0.47, 0, top + 0.04, -0.06);
+    box(root, dark, 0.50, 0.055, 0.36, 0, top + 0.105, -0.07);
+
+    // 一层整面橱窗与双开玻璃门，二层为住宅窗。
+    [-0.185, 0.185].forEach((x) => {
+      box(root, glass, 0.145, 0.17, 0.028, x, 0.225, 0.158);
+      box(root, trim, 0.165, 0.022, 0.04, x, 0.32, 0.166);
+      box(root, brass, 0.17, 0.018, 0.035, x, 0.137, 0.168);
+    });
+    box(root, door, 0.125, 0.205, 0.03, 0, 0.19, 0.16);
+    box(root, glass, 0.085, 0.12, 0.032, 0, 0.225, 0.178);
+    box(root, brass, 0.018, 0.055, 0.018, 0.042, 0.17, 0.183);
+    [-0.18, 0, 0.18].forEach((x) => {
+      box(root, glass, 0.105, 0.105, 0.026, x, 0.425, 0.158);
+      box(root, trim, 0.125, 0.018, 0.035, x, 0.485, 0.166);
+    });
+
+    // 条纹遮阳篷，每一条都是独立几何，最后会按材质合并。
+    for (let i = 0; i < 7; i++) {
+      const x = -0.255 + i * 0.085;
+      box(root, i % 2 ? trim : awning, 0.083, 0.035, 0.19, x, 0.335, 0.205).rotation.x = -0.20;
+      box(root, i % 2 ? trim : awning, 0.083, 0.065, 0.025, x, 0.302, 0.294);
     }
-    box(root, roofMat, 0.55, 0.09, 0.45, 0, 0.10 + bodyH, -0.07);
-    box(root, trim, 0.56, 0.035, 0.46, 0, 0.15, -0.07);
+
+    // 屋顶招牌与空调外机。
+    box(root, dark, 0.30, 0.105, 0.035, 0, top + 0.19, 0.10);
+    box(root, brass, 0.22, 0.018, 0.04, 0, top + 0.19, 0.122);
+    box(root, trim, 0.16, 0.08, 0.14, 0.18, top + 0.17, -0.12);
+  } else {
+    const bodyH = price >= 300 ? 0.76 : 0.60;
+    const top = 0.08 + bodyH;
+    box(root, wall, 0.50, bodyH, 0.40, 0, 0.08 + bodyH / 2, -0.07);
+    box(root, dark, 0.40, bodyH - 0.10, 0.026, 0, 0.12 + bodyH / 2, 0.137);
+
+    // 幕墙竖向金属分格与每层横向腰线。
+    const cols = [-0.16, -0.053, 0.053, 0.16];
+    cols.forEach((x) => box(root, glass, 0.085, bodyH * 0.72, 0.03, x, 0.13 + bodyH * 0.49, 0.153));
+    const rows = price >= 300 ? 5 : 4;
+    for (let row = 0; row <= rows; row++) {
+      const y = 0.17 + row * ((bodyH - 0.15) / rows);
+      box(root, trim, 0.53, 0.022, 0.045, 0, y, 0.15);
+    }
+    [-0.245, 0.245].forEach((x) => box(root, trim, 0.028, bodyH, 0.05, x, 0.08 + bodyH / 2, 0.13));
+
+    // 入口、雨棚与台阶。
+    box(root, door, 0.14, 0.20, 0.035, 0, 0.18, 0.165);
+    box(root, glass, 0.10, 0.13, 0.04, 0, 0.215, 0.185);
+    box(root, ownerMat, 0.30, 0.045, 0.22, 0, 0.30, 0.225);
+    [-0.115, 0.115].forEach((x) => mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.20, 6), brass, root, x, 0.18, 0.30));
+    box(root, trim, 0.32, 0.025, 0.16, 0, 0.09, 0.20);
+
+    // 屋顶檐口、机房、天线和航空障碍灯。
+    box(root, roofMat, 0.56, 0.085, 0.46, 0, top + 0.04, -0.07);
+    box(root, dark, 0.23, 0.14, 0.20, 0.08, top + 0.15, -0.08);
+    box(root, trim, 0.25, 0.025, 0.22, 0.08, top + 0.23, -0.08);
+    mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.25, 6), trim, root, -0.16, top + 0.20, -0.08);
+    mesh(new THREE.SphereGeometry(0.025, 6, 5), standard(0xff7766, { emissive: 0xaa2211, emissiveIntensity: 0.8 }), root, -0.16, top + 0.335, -0.08);
     if (price >= 300) {
-      box(root, roofMat, 0.20, 0.15, 0.20, 0.08, 0.20 + bodyH, -0.08);
-      mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.22, 6), trim, root, -0.15, 0.23 + bodyH, -0.08);
+      box(root, dark, 0.12, 0.07, 0.10, -0.10, top + 0.12, 0.04);
+      for (let i = 0; i < 3; i++) box(root, trim, 0.10, 0.008, 0.012, -0.10, top + 0.10 + i * 0.018, 0.096);
     }
   }
 
-  // 产权底座始终可见；未购买时显示地价色，购买后由 syncOwners 切换为玩家色。
-  const base = box(root, roofMat, 0.66, 0.055, 0.54, 0, 0.055, -0.03);
+  // 产权底座与小旗独立于静态合并，购买后按玩家颜色刷新。
+  const base = box(root, ownerMat, 0.68, 0.055, 0.56, 0, 0.055, -0.03);
   base.castShadow = false;
+  const flagPole = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 6), brass, root, -0.28, 0.43, 0.20);
+  flagPole.castShadow = false;
+  const flag = new THREE.Group();
+  flag.position.set(-0.19, 0.53, 0.20);
+  const flagCloth = box(flag, ownerMat, 0.19, 0.11, 0.018, 0, 0, 0);
+  flagCloth.castShadow = false;
+  flag.visible = false;
+  root.add(flag);
   root.userData.base = base;
+  root.userData.ownerMat = ownerMat;
   root.userData.roofMat = roofMat;
   root.userData.trimMat = trim;
+  root.userData.flag = flag;
+
+  mergeBuildingDetails(root, [base, flag]);
   return root;
+}
+
+function mergeBuildingDetails(root, ownedNodes) {
+  // 按材质合并静态 mesh，保留阴影与拾取层级，显著降低每栋建筑的 draw call。
+  const keep = new Set([ownedNodes].flat());
+  const buckets = new Map();
+  root.updateMatrixWorld(true);
+  root.children.slice().forEach((child) => {
+    if (!child.isMesh || keep.has(child)) return;
+    const material = child.material;
+    if (Array.isArray(material)) return;
+    const key = material.uuid;
+    if (!buckets.has(key)) buckets.set(key, { material, geometries: [] });
+    let geo = child.geometry.clone();
+    if (geo.index) geo = geo.toNonIndexed();
+    geo.applyMatrix4(child.matrixWorld);
+    // 统一为 mergeGeometries 所需的基础属性。
+    for (const name of Object.keys(geo.attributes)) {
+      if (name !== 'position' && name !== 'normal') geo.deleteAttribute(name);
+    }
+    buckets.get(key).geometries.push(geo);
+    root.remove(child);
+  });
+
+  buckets.forEach(({ material, geometries }) => {
+    if (!geometries.length) return;
+    let merged = null;
+    try {
+      merged = mergeGeometries(geometries, false);
+      if (merged) {
+        const node = new THREE.Mesh(merged, material);
+        node.castShadow = true;
+        node.receiveShadow = true;
+        root.add(node);
+      }
+    } catch (e) {
+      // 合并失败时保留原始几何，不影响建筑显示与游戏流程。
+      console.warn('建筑细节合并失败', e);
+    }
+    geometries.forEach((g) => g.dispose());
+  });
 }
 
 export class BoardScene3D {
@@ -481,6 +610,8 @@ export class BoardScene3D {
     if (!this.ready || this.disposed) return;
     if (!this.cellsReady && this.options.cells) this.setCells(this.options.cells);
     this.state = state;
+    // 对局中使用 Egret UI 的两枚动态骰子，隐藏中央静止装饰，避免重影。
+    if (this.centerDie) this.centerDie.visible = state.phase !== 'playing';
     const players = state.players || [];
     for (let i = 0; i < 3; i++) {
       const p = players[i];
@@ -512,13 +643,15 @@ export class BoardScene3D {
     if (signature !== this.lastOwner) {
       this.lastOwner = signature;
       this.buildings.forEach((building, index) => {
+        if (building.userData.flag.visible) building.userData.flag.quaternion.copy(this.camera.quaternion);
         const ownerId = owner[index];
         const owned = ownerId !== undefined && COLORS[ownerId] !== undefined;
         const color = owned ? COLORS[ownerId] : building.userData.group;
-        building.userData.base.material.color.setHex(color);
-        building.userData.roofMat.color.setHex(color);
-        building.userData.base.material.emissive.setHex(owned ? color : 0x000000);
-        building.userData.base.material.emissiveIntensity = owned ? 0.18 : 0;
+        building.userData.ownerMat.color.setHex(color);
+        building.userData.ownerMat.emissive.setHex(owned ? color : 0x000000);
+        building.userData.ownerMat.emissiveIntensity = owned ? 0.18 : 0;
+        building.userData.flag.visible = owned;
+        if (owned) building.userData.flag.quaternion.copy(this.camera.quaternion);
         building.userData.ownerId = ownerId;
       });
     }

@@ -102,7 +102,7 @@
       if (m.t === 'dice') {
         this.state.dice = m.dice;
         this.state.dicePlayer = m.player;
-        DFW.UI.syncDice();
+        DFW.UI.syncDice(true);
         this.g.sfx.play('bounce', { volume: 0.32, pitch: 1.15 });
         return;
       }
@@ -197,11 +197,9 @@
       s.resultShown = true;
       DFW.UI.lastDiceKey = '';
       DFW.UI.dicePop = 0;
+      DFW.UI.diceAnim = null;
+      DFW.UI.resetDiceNodes();
       if (DFW.UI.scene3d) DFW.UI.scene3d.resetPlayers();
-      if (DFW.UI.refs.dice) {
-        DFW.UI.refs.dice.scaleX = 1;
-        DFW.UI.refs.dice.scaleY = 1;
-      }
       DFW.UI.closeOverlay();
       DFW.UI.sync();
       this.send({ t: 'new', bet: s.bet });
@@ -215,6 +213,8 @@
       s.awaitRoll = false;
       s.ask = null;
       DFW.UI.closeBuy();
+      DFW.UI.diceAnim = null;
+      DFW.UI.resetDiceNodes();
       DFW.UI.openMenu();
       DFW.UI.sync();
     },

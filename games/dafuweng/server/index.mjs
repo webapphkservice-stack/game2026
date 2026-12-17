@@ -391,7 +391,8 @@ async function rollTurn(gs, ctx) {
   const d2 = dice();
   ctx.send({ t: 'dice', player: p.id, dice: [d1, d2] });
   ctx.state();
-  await sleep(430);
+  // 与客户端约 0.88 秒的翻滚/落定动画匹配，随后再开始逐格移动。
+  await sleep(1150);
 
   const from = p.pos;
   const path = [];

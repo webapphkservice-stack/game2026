@@ -120,6 +120,8 @@
     buttons: [],
     reduceMotion: false,
     dicePop: 0,
+    diceAnim: null,
+    diceNodes: [],
     lastDiceKey: '',
     scene3d: null,
     sceneLoading: null,
@@ -142,6 +144,8 @@
       this.cellPrices = [];
       this.tokens = [];
       this.anims = [null, null, null];
+      this.diceAnim = null;
+      this.diceNodes = [];
       this.overlayNodes = [];
       this.buyNodes = [];
       this.buttons = [];
@@ -260,8 +264,22 @@
         this.cellPrices[i].visible = !on;
       }
       for (var t = 0; t < this.tokens.length; t++) this.tokens[t].visible = !on;
-      if (this.refs.dice) this.refs.dice.visible = !on;
+      // 骰子是棋盘中央的独立 UI，2D/3D 共用同一套掷骰动画。
+      if (this.refs.dice) this.refs.dice.visible = true;
+      if (this.refs.diceSum) this.refs.diceSum.visible = true;
+      this.positionDice();
       if (on) this.syncTokens();
+    },
+
+    positionDice: function () {
+      if (!this.refs.dice || !this.refs.diceSum) return;
+      var on3d = !!this.mode3d && !!this.scene3d;
+      // 3D 棋盘没有中央标题，骰子可放在视觉中心；2D 需给标题和副标题留位。
+      this.refs.dice.x = this.boardCx;
+      this.refs.dice.y = this.boardCy + this.cs * (on3d ? -0.08 : 0.70);
+      this.refs.diceSum.x = this.boardCx;
+      this.refs.diceSum.y = this.boardCy + this.cs * (on3d ? 0.66 : 1.47);
+      this.refs.diceSum.size = Math.max(10, this.cs * 0.18);
     },
 
     bindScenePicking: function () {
@@ -333,6 +351,10 @@
         x: 0, y: 0, size: 13, color: C.dim, align: 'center', baseline: 'middle'
       });
       this.refs.dice = g.sprite(function () {}, g.ui);
+      // 每枚骰子独立容器：翻滚、弹跳和落定缩放互不影响。
+      for (var dn = 0; dn < 2; dn++) {
+        this.diceNodes.push(g.sprite(function () {}, this.refs.dice));
+      }
       this.refs.diceSum = g.text('', {
         x: 0, y: 0, size: 16, color: C.goldSoft, align: 'center', baseline: 'middle', bold: true
       });
@@ -684,11 +706,7 @@
       this.refs.centerTip.size = Math.max(9, cs * 0.14);
       this.refs.centerTip.text = this.landscape ? '买地收租 · 让对手破产' : '买地收租';
 
-      this.refs.dice.x = this.boardCx;
-      this.refs.dice.y = this.boardCy + cs * 0.72;
-      this.refs.diceSum.x = this.boardCx;
-      this.refs.diceSum.y = this.boardCy + cs * 1.47;
-      this.refs.diceSum.size = Math.max(10, cs * 0.18);
+      this.positionDice();
 
       for (var i = 0; i < this.cellTexts.length; i++) {
         var p = this.cellPos(i);
@@ -1068,27 +1086,123 @@
       }
     },
 
+    diceSize: function () {
+      return Math.max(22, this.cs * 0.62);
+    },
+
+    diceXs: function () {
+      var sz = this.diceSize();
+      var gap = sz * 0.18;
+      return { sz: sz, xs: [-sz / 2 - gap / 2, sz / 2 + gap / 2] };
+    },
+
     redrawDice: function () {
-      var gg = this.refs.dice.graphics;
-      var s = this.cs;
-      var sz = Math.max(16, s * 0.56);
-      var gap = sz * 0.16;
+      if (!this.refs.dice || !this.diceNodes.length) return;
+      var geom = this.diceXs();
+      var sz = geom.sz;
       var st = this.app.state;
-      var d = st.dice;
-      var waiting = st.phase === 'playing' && st.turn === 0 && st.awaitRoll && !st.over;
-      gg.clear();
-      var xs = [-sz / 2 - gap / 2, sz / 2 + gap / 2];
+      var anim = this.diceAnim;
+      var d = anim ? anim.faces : st.dice;
+      var waiting = !anim && st.phase === 'playing' && st.turn === 0 && st.awaitRoll && !st.over;
       for (var i = 0; i < 2; i++) {
-        var x = xs[i];
-        gg.beginFill(0x000000, 0.3).drawRoundRect(x - sz / 2 + 1, -sz / 2 + 3, sz, sz, sz * 0.16).endFill();
-        gg.beginFill(d ? 0xf6f1e3 : 0x263c50, 1).drawRoundRect(x - sz / 2, -sz / 2, sz, sz, sz * 0.16).endFill();
-        gg.lineStyle(1.2, waiting ? C.gold : d ? 0x8a7a5a : 0x3d556e, waiting ? 0.95 : 0.7).drawRoundRect(x - sz / 2, -sz / 2, sz, sz, sz * 0.16);
+        var node = this.diceNodes[i];
+        var gg = node.graphics;
+        gg.clear();
+        node.x = geom.xs[i];
+        gg.beginFill(0x000000, 0.3).drawRoundRect(-sz / 2 + 1, -sz / 2 + 3, sz, sz, sz * 0.16).endFill();
+        gg.beginFill(d ? 0xf6f1e3 : 0x263c50, 1).drawRoundRect(-sz / 2, -sz / 2, sz, sz, sz * 0.16).endFill();
+        gg.lineStyle(1.4, waiting ? C.gold : d ? 0x8a7a5a : 0x3d556e, waiting ? 0.95 : 0.7).drawRoundRect(-sz / 2, -sz / 2, sz, sz, sz * 0.16);
         gg.lineStyle();
-        if (d) drawPips(gg, x, 0, sz, d[i], 0x2a2a2a);
+        if (d) drawPips(gg, 0, 0, sz, d[i], 0x2a2a2a);
         else {
-          gg.lineStyle(2, waiting ? C.gold : 0x526b80, 0.8).drawCircle(x, 0, sz * 0.07);
+          gg.lineStyle(2, waiting ? C.gold : 0x526b80, 0.8).drawCircle(0, 0, sz * 0.07);
           gg.lineStyle();
         }
+      }
+    },
+
+    resetDiceNodes: function () {
+      for (var i = 0; i < this.diceNodes.length; i++) {
+        var node = this.diceNodes[i];
+        node.y = 0;
+        node.rotation = 0;
+        node.scaleX = 1;
+        node.scaleY = 1;
+      }
+      if (this.refs.dice) {
+        this.refs.dice.scaleX = 1;
+        this.refs.dice.scaleY = 1;
+      }
+    },
+
+    playDiceAnimation: function (finalDice) {
+      this.dicePop = 0;
+      this.resetDiceNodes();
+      if (this.reduceMotion) {
+        this.diceAnim = null;
+        this.dicePop = 0;
+        this.refs.diceSum.text = finalDice[0] + ' + ' + finalDice[1] + ' = ' + (finalDice[0] + finalDice[1]) + ' 点';
+        this.redrawDice();
+        return;
+      }
+      this.diceAnim = {
+        t: 0,
+        duration: 0.88,
+        finalDice: finalDice.slice(),
+        faces: [1, 1],
+        lastTick: -1,
+        settled: [false, false]
+      };
+      this.refs.diceSum.text = '掷骰中…';
+      this.redrawDice();
+    },
+
+    updateDiceAnimation: function (dt) {
+      var anim = this.diceAnim;
+      if (!anim) return;
+      anim.t += dt;
+      var sz = this.diceSize();
+      var tick = Math.floor(anim.t / 0.065);
+      var faceChanged = false;
+      if (tick !== anim.lastTick) {
+        anim.lastTick = tick;
+        for (var f = 0; f < 2; f++) {
+          if (!anim.settled[f]) {
+            anim.faces[f] = 1 + Math.floor(Math.random() * 6);
+            faceChanged = true;
+          }
+        }
+      }
+      for (var i = 0; i < 2; i++) {
+        var node = this.diceNodes[i];
+        var settleAt = 0.54 + i * 0.09;
+        if (anim.t < settleAt) {
+          node.rotation = (anim.t * (520 + i * 150) + i * 35) % 360;
+          node.y = -Math.abs(Math.sin(anim.t * 11 + i * 1.7)) * sz * 0.52;
+          node.scaleX = 1;
+          node.scaleY = 1;
+        } else {
+          if (!anim.settled[i]) {
+            anim.settled[i] = true;
+            anim.faces[i] = anim.finalDice[i];
+            faceChanged = true;
+          }
+          var k = Math.min(1, (anim.t - settleAt) / 0.22);
+          node.rotation = 0;
+          node.y = -Math.sin(Math.PI * k) * sz * 0.20;
+          var scale = 1 + Math.sin(Math.PI * k) * 0.18;
+          node.scaleX = scale;
+          node.scaleY = scale;
+        }
+      }
+      if (faceChanged) this.redrawDice();
+      if (anim.t >= anim.duration) {
+        anim.faces = anim.finalDice.slice();
+        this.diceAnim = null;
+        this.resetDiceNodes();
+        this.dicePop = 0.24;
+        this.refs.diceSum.text = anim.finalDice[0] + ' + ' + anim.finalDice[1] + ' = ' + (anim.finalDice[0] + anim.finalDice[1]) + ' 点';
+        this.redrawDice();
       }
     },
 
@@ -1161,7 +1275,7 @@
       this.syncCoins();
       this.syncRoll();
       this.syncLog();
-      this.redrawDice();
+      this.syncDice();
       this.redrawBoard();
       this.syncTokens();
       if (this.scene3d) this.scene3d.sync(this.app.state, this);
@@ -1297,17 +1411,23 @@
       }
     },
 
-    syncDice: function () {
-      this.redrawDice();
+    syncDice: function (fromMessage) {
       var st = this.app.state;
       if (st.dice) {
-        this.refs.diceSum.text = st.dice[0] + ' + ' + st.dice[1] + ' = ' + (st.dice[0] + st.dice[1]) + ' 点';
-        var key = st.dicePlayer + ':' + st.dice[0] + ':' + st.dice[1] + ':' + st.round + ':' + st.turn;
-        if (key !== this.lastDiceKey && !this.reduceMotion) this.dicePop = 0.32;
+        // 每轮每位玩家只掷一次；用玩家+轮次+点数识别新结果，后续 state 快照不重播。
+        var key = st.dicePlayer + ':' + st.dice[0] + ':' + st.dice[1] + ':' + st.round;
+        if (fromMessage && key !== this.lastDiceKey) this.playDiceAnimation(st.dice);
         this.lastDiceKey = key;
+        if (!this.diceAnim) {
+          this.refs.diceSum.text = st.dice[0] + ' + ' + st.dice[1] + ' = ' + (st.dice[0] + st.dice[1]) + ' 点';
+        }
       } else {
+        this.diceAnim = null;
+        this.dicePop = 0;
+        this.resetDiceNodes();
         this.refs.diceSum.text = '';
       }
+      this.redrawDice();
     },
 
     /* ---------- 弹层 ---------- */
@@ -1622,6 +1742,7 @@
     update: function (dt) {
       if (this.scene3d && this.mode3d) this.scene3d.update(Math.min(dt, 0.05));
       this.updateButtonFeedback(dt);
+      this.updateDiceAnimation(dt);
       if (this.dicePop > 0) {
         this.dicePop = Math.max(0, this.dicePop - dt);
         var k = 1 - this.dicePop / 0.32;
