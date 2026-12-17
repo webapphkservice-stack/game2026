@@ -35,6 +35,9 @@
       <h1>静谧教堂</h1>
     </div>
     <div class="top-actions">
+      <button class="room-pill" id="roomPill" hidden aria-label="打开聚会房间">
+        <svg><use href="#i-users"/></svg><b id="roomCodeLabel">房间</b><span id="roomStageLabel">聚会中</span>
+      </button>
       <span class="online-pill"><svg><use href="#i-users"/></svg><b id="onlineCount">1</b><span>人在此</span></span>
       <span class="coin-pill" title="我的金币"><svg><use href="#i-coin"/></svg><b id="coins">--</b></span>
       <button class="icon-button" id="bellBtn" aria-label="敲响教堂钟声" title="敲钟"><svg><use href="#i-bell"/></svg></button>
@@ -158,6 +161,7 @@
   </main>
 
   <nav class="action-dock" aria-label="教堂活动">
+    <button data-action="room" id="roomBtn" class="primary-action"><svg><use href="#i-users"/></svg><span id="roomBtnLabel">聚会</span></button>
     <button data-action="pray" id="prayBtn"><svg><use href="#i-pray"/></svg><span>祈祷</span></button>
     <button data-action="stand" id="standBtn"><svg><use href="#i-seat"/></svg><span>落座</span></button>
     <button data-action="candle"><svg><use href="#i-candle"/></svg><span>点烛</span></button>
@@ -174,6 +178,12 @@
     <div class="modal-body" id="modalBody"></div>
   </section>
 </div>
+<div class="ritual-banner" id="ritualBanner" hidden aria-live="polite">
+  <span class="ritual-symbol" id="ritualSymbol">✦</span>
+  <div><b id="ritualTitle"></b><span id="ritualCaption"></span></div>
+  <button id="ritualOpen">查看仪式</button>
+</div>
+<div class="ritual-effect" id="ritualEffect" hidden aria-hidden="true"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="public/app.mjs"></script>
 </body>

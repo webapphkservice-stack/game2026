@@ -306,6 +306,263 @@ async function handleOffering(client, amount) {
   });
 }
 
+// ---------- 聚会房间与仪式（仅内存，空房销毁） ----------
+const rooms = new Map();
+const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const MAX_ROOM_MEMBERS = 12;
+
+function makeRoomCode() {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    let code = '';
+    for (let i = 0; i < 6; i++) code += ROOM_CODE_ALPHABET[crypto.randomInt(ROOM_CODE_ALPHABET.length)];
+    if (!rooms.has(code)) return code;
+  }
+  throw new ClientError('房间码生成失败，请重试');
+}
+function currentRoom(client) {
+  if (!client.roomCode) return null;
+  const room = rooms.get(client.roomCode);
+  if (!room) {
+    client.roomCode = null;
+    return null;
+  }
+  return room;
+}
+function roomClients(room) {
+  return room.memberIds.map(id => players.get(id)).filter(Boolean);
+}
+function addRoomSystem(room, text) {
+  room.chat.push({ id: crypto.randomUUID(), name: '教堂', text, at: Date.now(), system: true });
+  if (room.chat.length > 30) room.chat.splice(0, room.chat.length - 30);
+}
+function publicRoom(room) {
+  const members = room.memberIds.map(id => players.get(id)).filter(Boolean).map(client => ({
+    id: client.id,
+    name: client.name,
+    host: client.id === room.hostId,
+    pastor: client.id === room.pastorId,
+  }));
+  return {
+    code: room.code,
+    hostId: room.hostId,
+    pastorId: room.pastorId,
+    members,
+    chat: room.chat.slice(-30).map(item => ({ ...item })),
+    ceremony: room.ceremony ? JSON.parse(JSON.stringify(room.ceremony)) : null,
+  };
+}
+function sendRoomState(room) {
+  if (!room) return;
+  const snapshot = publicRoom(room);
+  for (const client of roomClients(room)) send(client.ws, { t: 'room_state', room: snapshot });
+}
+function broadcastRoom(room, message, exceptId = null) {
+  for (const client of roomClients(room)) {
+    if (client.id !== exceptId) send(client.ws, message);
+  }
+}
+function cancelCeremony(room, reason) {
+  if (!room.ceremony) return false;
+  room.ceremony = null;
+  addRoomSystem(room, reason || '本次仪式已取消。');
+  sendRoomState(room);
+  return true;
+}
+function requirePastor(client, room) {
+  if (!room || room.pastorId !== client.id) throw new ClientError('只有当前牧师可以主持仪式');
+}
+function requireParticipant(c, client) {
+  if (!c || !c.participantIds.includes(client.id)) throw new ClientError('你不是本次仪式的参与者');
+}
+function requireStage(c, stage) {
+  if (!c || c.stage !== stage) throw new ClientError('当前仪式阶段不允许此操作');
+}
+function checkRoomAction(client) {
+  if (!allowRate(client, 'roomAction', 12, 1000)) throw new ClientError('操作过于频繁，请稍候再试');
+}
+function removeFromRoom(client, options = {}) {
+  const room = currentRoom(client);
+  if (!room) return;
+  const wasHost = room.hostId === client.id;
+  const wasPastor = room.pastorId === client.id;
+  const wasParticipant = !!room.ceremony && room.ceremony.stage !== 'complete' && room.ceremony.participantIds.includes(client.id);
+  room.memberIds = room.memberIds.filter(id => id !== client.id);
+  client.roomCode = null;
+  if (!options.disconnect) send(client.ws, { t: 'room_left' });
+
+  if (!room.memberIds.length) {
+    rooms.delete(room.code);
+    return;
+  }
+
+  let transferredHost = false;
+  if (wasHost || !room.memberIds.includes(room.hostId)) {
+    room.hostId = room.memberIds[0];
+    transferredHost = true;
+  }
+  if (wasPastor || !room.memberIds.includes(room.pastorId) || (transferredHost && wasPastor)) {
+    // 牧师离开后由房主接任；若房主同时离开，已先转移给最早成员。
+    room.pastorId = room.hostId;
+  }
+  if (wasParticipant) {
+    room.ceremony = null;
+    addRoomSystem(room, `${client.name} 已离开，本次仪式无法继续，已取消。`);
+  } else if (options.disconnect || options.announceLeave) {
+    addRoomSystem(room, `${client.name} 离开了房间。`);
+  }
+  sendRoomState(room);
+}
+function createRoom(client) {
+  if (client.roomCode) throw new ClientError('你已经在一个房间中');
+  const code = makeRoomCode();
+  const room = {
+    code, hostId: client.id, pastorId: client.id, memberIds: [client.id], chat: [], ceremony: null,
+  };
+  rooms.set(code, room);
+  client.roomCode = code;
+  addRoomSystem(room, '房间已创建。把房间码或邀请链接发给朋友吧。');
+  sendRoomState(room);
+}
+function joinRoom(client, rawCode) {
+  const code = String(rawCode || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) throw new ClientError('请输入 6 位有效房间码');
+  const room = rooms.get(code);
+  if (!room) throw new ClientError('房间不存在或已解散');
+  if (client.roomCode === code) { sendRoomState(room); return; }
+  if (client.roomCode) throw new ClientError('请先离开当前房间');
+  room.memberIds = room.memberIds.filter(id => players.has(id));
+  if (room.memberIds.length >= MAX_ROOM_MEMBERS) throw new ClientError('房间已满（最多 12 人）');
+  room.memberIds.push(client.id);
+  client.roomCode = code;
+  addRoomSystem(room, `${client.name} 加入了房间。`);
+  sendRoomState(room);
+}
+function assignPastor(client, targetId) {
+  const room = requireRoomForAction(client);
+  if (room.hostId !== client.id) throw new ClientError('只有房主可以指定牧师');
+  if (room.ceremony && room.ceremony.stage !== 'complete') throw new ClientError('仪式进行中不能更换牧师');
+  if (!room.memberIds.includes(targetId) || !players.has(targetId)) throw new ClientError('目标玩家不在房间中');
+  room.pastorId = targetId;
+  addRoomSystem(room, `${players.get(targetId).name} 已成为本房间牧师。`);
+  sendRoomState(room);
+}
+function requireRoomForAction(client) {
+  const room = currentRoom(client);
+  if (!room) throw new ClientError('请先加入聚会房间');
+  checkRoomAction(client);
+  return room;
+}
+function startCeremony(client, message) {
+  const room = requireRoomForAction(client);
+  requirePastor(client, room);
+  if (room.ceremony && room.ceremony.stage !== 'complete') throw new ClientError('当前已有进行中的仪式');
+  const type = message.type;
+  if (type !== 'wedding' && type !== 'baptism') throw new ClientError('仪式类型无效');
+  const expected = type === 'wedding' ? 2 : 1;
+  const ids = Array.isArray(message.participantIds) ? [...new Set(message.participantIds)] : [];
+  if (ids.length !== expected || ids.some(id => typeof id !== 'string' || !room.memberIds.includes(id) || !players.has(id))) {
+    throw new ClientError(type === 'wedding' ? '请选择两位不同的房间成员' : '请选择一位房间成员');
+  }
+  if (ids.includes(room.pastorId)) throw new ClientError('牧师作为主持人时不能同时担任参与者');
+  room.ceremony = {
+    type,
+    stage: 'consent',
+    initiatorId: client.id,
+    participantIds: ids,
+    consents: [],
+    vows: [],
+    rings: [],
+    water: null,
+    blessing: '',
+    startedAt: Date.now(),
+    completedAt: null,
+  };
+  const names = ids.map(id => players.get(id)?.name).filter(Boolean).join('、');
+  addRoomSystem(room, `${type === 'wedding' ? '婚礼' : '洗礼祝福'}仪式已开始，等待 ${names} 确认意愿。`);
+  sendRoomState(room);
+  broadcastRoom(room, { t: 'ritual', effect: 'start', type });
+}
+function ceremonyConsent(client, accept) {
+  const room = requireRoomForAction(client);
+  const c = room.ceremony;
+  requireStage(c, 'consent');
+  requireParticipant(c, client);
+  if (accept === false) {
+    cancelCeremony(room, `${client.name} 暂不确认，本次仪式已取消。`);
+    return;
+  }
+  if (accept !== true) throw new ClientError('确认结果无效');
+  if (!c.consents.includes(client.id)) c.consents.push(client.id);
+  if (c.participantIds.every(id => c.consents.includes(id))) c.stage = 'vows';
+  sendRoomState(room);
+}
+function ceremonyVow(client, textValue) {
+  const room = requireRoomForAction(client);
+  const c = room.ceremony;
+  requireStage(c, 'vows');
+  requireParticipant(c, client);
+  const text = cleanText(textValue, 100);
+  if (!text) throw new ClientError('誓词需为 1-100 字');
+  const old = c.vows.find(v => v.id === client.id);
+  if (old) { old.text = text; old.at = Date.now(); }
+  else c.vows.push({ id: client.id, text, at: Date.now() });
+  if (c.participantIds.every(id => c.vows.some(v => v.id === id))) {
+    c.stage = c.type === 'wedding' ? 'rings' : 'water';
+  }
+  sendRoomState(room);
+}
+function ceremonyRing(client) {
+  const room = requireRoomForAction(client);
+  const c = room.ceremony;
+  requireStage(c, 'rings');
+  requireParticipant(c, client);
+  if (!c.rings.includes(client.id)) c.rings.push(client.id);
+  if (c.participantIds.every(id => c.rings.includes(id))) {
+    c.stage = 'blessing';
+    broadcastRoom(room, { t: 'ritual', effect: 'rings', type: c.type });
+  }
+  sendRoomState(room);
+}
+function ceremonyWater(client) {
+  const room = requireRoomForAction(client);
+  const c = room.ceremony;
+  requireStage(c, 'water');
+  requirePastor(client, room);
+  c.water = { by: client.id, at: Date.now() };
+  c.stage = 'blessing';
+  broadcastRoom(room, { t: 'ritual', effect: 'water', type: c.type });
+  sendRoomState(room);
+}
+function ceremonyBless(client, textValue) {
+  const room = requireRoomForAction(client);
+  const c = room.ceremony;
+  requireStage(c, 'blessing');
+  requirePastor(client, room);
+  const text = cleanText(textValue, 160);
+  if (!text) throw new ClientError('祝福需为 1-160 字');
+  c.blessing = text;
+  c.stage = 'complete';
+  c.completedAt = Date.now();
+  addRoomSystem(room, `${c.type === 'wedding' ? '婚礼' : '洗礼祝福'}已完成，愿平安与众人同在。`);
+  sendRoomState(room);
+  broadcastRoom(room, { t: 'ritual', effect: 'complete', type: c.type, text });
+}
+function resetCeremony(client) {
+  const room = requireRoomForAction(client);
+  if (!room.ceremony) return;
+  if (room.hostId !== client.id && room.pastorId !== client.id) throw new ClientError('只有房主或牧师可以结束仪式');
+  cancelCeremony(room, `${client.name} 结束了本次仪式。`);
+}
+function roomChat(client, textValue) {
+  const room = requireRoomForAction(client);
+  const text = cleanText(textValue, 80);
+  if (!text) throw new ClientError('消息不能为空');
+  if (!allowCooldown(client.cooldowns, 'roomChat', 2000)) throw new ClientError('发言过于频繁，请稍候再试');
+  room.chat.push({ id: crypto.randomUUID(), name: client.name, text, at: Date.now() });
+  if (room.chat.length > 30) room.chat.splice(0, room.chat.length - 30);
+  sendRoomState(room);
+}
+
 async function handleMessage(client, raw) {
   let message;
   try {
@@ -453,6 +710,43 @@ async function handleMessage(client, raw) {
       return;
     }
 
+    case 'createRoom':
+      createRoom(client);
+      return;
+    case 'joinRoom':
+      joinRoom(client, message.code);
+      return;
+    case 'leaveRoom':
+      removeFromRoom(client);
+      return;
+    case 'assignPastor':
+      assignPastor(client, message.targetId);
+      return;
+    case 'startCeremony':
+      startCeremony(client, message);
+      return;
+    case 'ceremonyConsent':
+      ceremonyConsent(client, message.accept);
+      return;
+    case 'ceremonyVow':
+      ceremonyVow(client, message.text);
+      return;
+    case 'ceremonyRing':
+      ceremonyRing(client);
+      return;
+    case 'ceremonyWater':
+      ceremonyWater(client);
+      return;
+    case 'ceremonyBless':
+      ceremonyBless(client, message.text);
+      return;
+    case 'ceremonyReset':
+      resetCeremony(client);
+      return;
+    case 'roomChat':
+      roomChat(client, message.text);
+      return;
+
     default:
       throw new ClientError('未知的消息类型');
   }
@@ -495,6 +789,7 @@ wss.on('connection', (ws, req) => {
     y: 0.75,
     seat: null,
     pose: 'idle',
+    roomCode: null,
     color: colorSequence++ % 8,
     coins: null,
     coinsVersion: 0,
@@ -511,6 +806,7 @@ wss.on('connection', (ws, req) => {
     id,
     coins: null,
     players: allPlayers(),
+    room: null,
     candles: candles.map(publicCandle),
     prayers: welcomePrayers(client),
     chat: chat.slice(-MAX_CHAT).map(item => ({ ...item })),
@@ -542,6 +838,7 @@ wss.on('connection', (ws, req) => {
   });
 
   ws.on('close', () => {
+    removeFromRoom(client, { disconnect: true });
     if (players.delete(id)) broadcastPresence();
     if (!user) bellTimes.delete(`guest:${id}`);
   });
