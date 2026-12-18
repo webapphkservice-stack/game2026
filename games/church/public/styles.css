@@ -135,7 +135,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .candle-hotspot { left: 13.2%; top: 55%; }
 .wall-hotspot { left: 84.2%; top: 52%; }
 .book-hotspot { left: 50%; top: 48.5%; }
-.world.portrait .candle-hotspot { left: 39%; top: 55%; }
+.world.portrait .candle-hotspot { left: 42.5%; top: 57%; }
 .world.portrait .wall-hotspot { left: 62%; top: 52%; }
 .world.portrait .hotspot-label { font-size: 9px; padding: 3px 6px; }
 .book-hotspot .hotspot-glow { width: 22px; height: 22px; }
@@ -144,13 +144,56 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .connection { position: absolute; z-index: 30; top: 16px; left: 50%; transform: translateX(-50%); padding: 8px 15px; border: 1px solid var(--line); border-radius: 18px; background: rgba(20,26,22,.92); color: var(--gold); font-size: 12px; }
 .connection.online { display: none; }
 
-.votive { position: absolute; width: 12px; height: 20px; transform: translate(-50%,-50%); }
-.votive::before { content: ""; position: absolute; left: 3px; bottom: 0; width: 6px; height: 11px; border-radius: 2px; background: #e6d6b4; }
-.votive::after { content: ""; position: absolute; left: 3px; top: 0; width: 6px; height: 9px; border-radius: 50% 50% 45% 45%; background: #ffd77c; box-shadow: 0 0 12px 4px rgba(255,190,80,.42); animation: flicker 1.8s ease-in-out infinite alternate; }
-.votive.c1::after { background: #e9a68c; box-shadow: 0 0 12px 4px rgba(233,146,120,.32); }
-.votive.c2::after { background: #a8d3cc; box-shadow: 0 0 12px 4px rgba(135,204,194,.3); }
-.votive.c3::after { background: #c3b5e2; box-shadow: 0 0 12px 4px rgba(181,160,224,.3); }
-@keyframes flicker { from { transform: scale(.88) rotate(-2deg); opacity: .8; } to { transform: scale(1.08) rotate(3deg); opacity: 1; } }
+/* 竖屏专用烛台：教堂左侧烛台在窄屏被裁掉，这里用 CSS 补上 */
+.candle-stand { display: none; position: absolute; width: 12%; height: 14%; transform: translate(-50%, -50%); pointer-events: none; }
+.world.portrait .candle-stand { display: block; }
+.candle-stand i { position: absolute; left: 50%; top: 22%; width: 100%; height: 10%; transform: translateX(-50%); border-radius: 50% / 40%; background: linear-gradient(#6f5230, #3a2d1f); box-shadow: inset 0 1px 0 rgba(255,222,168,.24), 0 2px 6px rgba(0,0,0,.45); }
+.candle-stand::before { content: ""; position: absolute; left: 50%; top: 28%; width: 5px; height: 58%; transform: translateX(-50%); border-radius: 3px; background: linear-gradient(#8a6a3f, #392e21); }
+.candle-stand::after { content: ""; position: absolute; left: 50%; bottom: 6%; width: 46%; height: 6%; transform: translateX(-50%); border-radius: 50%; background: #463625; box-shadow: 0 3px 9px rgba(0,0,0,.55); }
+
+/* 烛台暖光：蜡烛越多越亮，新烛点亮时闪一下 */
+.candle-halo {
+  position: absolute; transform: translate(-50%,-50%); border-radius: 50%; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle, rgba(255,199,110,.46), rgba(255,171,68,.16) 44%, rgba(255,171,68,0) 72%);
+  transition: opacity 1.2s ease;
+}
+.candle-halo.lit { opacity: var(--halo-strength, .7); animation: haloBreath 6.4s ease-in-out infinite; }
+.candle-halo.ignite { animation: haloIgnite .95s ease-out; }
+@keyframes haloBreath { 50% { opacity: calc(var(--halo-strength, .7) * .7); transform: translate(-50%,-50%) scale(1.05); } }
+@keyframes haloIgnite { 0% { opacity: .08; } 42% { opacity: 1; transform: translate(-50%,-50%) scale(1.1); } 100% { opacity: var(--halo-strength, .7); } }
+
+/* 还愿蜡烛：可见的烛杯、烛身与真实火焰 */
+.votive { position: absolute; width: 14px; height: 26px; transform: translate(-50%,-50%) scale(var(--s,1)); transform-origin: 50% 82%; }
+.votive i { position: absolute; display: block; pointer-events: none; }
+.votive-glow {
+  left: 50%; top: 9px; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,214,132,.5), rgba(255,178,84,.15) 46%, rgba(255,178,84,0) 70%);
+  animation: glowPulse 3.4s ease-in-out infinite alternate;
+}
+.votive-wax {
+  left: 50%; bottom: 2px; width: 8px; height: 12px; margin-left: -4px; border-radius: 3px 3px 2px 2px;
+  background: linear-gradient(#f8ecd3, #cdb387); box-shadow: inset 0 -3px 0 rgba(84,60,32,.3);
+}
+.votive-wax::after { content: ""; position: absolute; left: -1px; right: -1px; bottom: -3px; height: 5px; border-radius: 50%; background: #9b7c4c; box-shadow: 0 1px 2px rgba(0,0,0,.45); }
+.votive-flame {
+  left: 50%; bottom: 14px; width: 9px; height: 14px; margin-left: -4.5px; transform-origin: 50% 100%;
+  border-radius: 50% 50% 45% 45% / 62% 62% 38% 38%;
+  background: radial-gradient(52% 62% at 50% 72%, #fff9e3, #ffd673 46%, #f79a2e 80%, rgba(247,154,46,0) 100%);
+  box-shadow: 0 0 10px 3px rgba(255,190,90,.55);
+  animation: flicker 1.7s ease-in-out infinite alternate;
+}
+.votive.c1 .votive-flame { background: radial-gradient(52% 62% at 50% 72%, #fff0ea, #ffb09a 46%, #e8795f 80%, rgba(232,121,95,0) 100%); box-shadow: 0 0 10px 3px rgba(248,150,120,.5); }
+.votive.c2 .votive-flame { background: radial-gradient(52% 62% at 50% 72%, #f2fffb, #a6e7dc 46%, #4fb9ab 80%, rgba(79,185,171,0) 100%); box-shadow: 0 0 10px 3px rgba(120,215,200,.48); }
+.votive.c3 .votive-flame { background: radial-gradient(52% 62% at 50% 72%, #f7f2ff, #cdbcf0 46%, #9b82d8 80%, rgba(155,130,216,0) 100%); box-shadow: 0 0 10px 3px rgba(180,160,230,.5); }
+.votive.c1 .votive-glow { background: radial-gradient(circle, rgba(255,182,152,.46), rgba(240,130,100,.14) 46%, rgba(240,130,100,0) 70%); }
+.votive.c2 .votive-glow { background: radial-gradient(circle, rgba(160,230,219,.44), rgba(110,200,188,.14) 46%, rgba(110,200,188,0) 70%); }
+.votive.c3 .votive-glow { background: radial-gradient(circle, rgba(206,192,244,.46), rgba(170,150,224,.14) 46%, rgba(170,150,224,0) 70%); }
+.votive.fresh { animation: votiveIn .7s ease-out both; }
+.votive.fresh .votive-flame { animation: flameIgnite .95s cubic-bezier(.22,.9,.3,1) both, flicker 1.7s ease-in-out .95s infinite alternate; }
+@keyframes votiveIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes flameIgnite { 0% { opacity: 0; transform: scale(.25); } 55% { opacity: 1; transform: scale(1.55); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes glowPulse { from { opacity: .65; transform: scale(.94); } to { opacity: 1; transform: scale(1.06); } }
+@keyframes flicker { from { transform: scale(.9) rotate(-2deg); opacity: .85; } to { transform: scale(1.08) rotate(2deg); opacity: 1; } }
 .wall-note { position: absolute; width: 5.5%; min-width: 34px; aspect-ratio: 1.15; padding: 4px; overflow: hidden; background: #e7dabd; color: #51483a; font-size: clamp(5px, .55vw, 8px); line-height: 1.35; transform: translate(-50%,-50%) rotate(var(--tilt)); box-shadow: 0 2px 5px #0005; pointer-events: auto; border: 0; text-align: left; }
 
 .side-panel { min-height: 0; display: flex; flex-direction: column; background: rgba(19,25,21,.74); border-left: 1px solid var(--line); }

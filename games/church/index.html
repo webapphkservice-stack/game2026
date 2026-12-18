@@ -55,6 +55,7 @@
             <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6d4931"/><stop offset="1" stop-color="#352419"/></linearGradient>
             <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f2d99a"/><stop offset=".5" stop-color="#a9823d"/><stop offset="1" stop-color="#e4c477"/></linearGradient>
             <radialGradient id="windowGlow"><stop stop-color="#f5d998" stop-opacity=".5"/><stop offset="1" stop-color="#f5d998" stop-opacity="0"/></radialGradient>
+            <radialGradient id="candleWarm"><stop stop-color="#ffd489" stop-opacity=".5"/><stop offset=".6" stop-color="#ffb861" stop-opacity=".14"/><stop offset="1" stop-color="#ffb861" stop-opacity="0"/></radialGradient>
             <linearGradient id="glassBlue" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#8fb9c3"/><stop offset=".5" stop-color="#426c79"/><stop offset="1" stop-color="#d1a95d"/></linearGradient>
             <linearGradient id="glassRed" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d69278"/><stop offset=".5" stop-color="#854c50"/><stop offset="1" stop-color="#c5a35d"/></linearGradient>
             <filter id="softGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="10"/></filter>
@@ -93,7 +94,7 @@
             <path d="M450 318h300v18H450z" fill="#8b6441"/>
             <path d="M570 342h60v66h-60z" fill="#e6dcc3" opacity=".9"/>
             <path d="M580 354h40m-40 10h40m-40 10h28" stroke="#8d826a" stroke-width="2"/>
-            <g fill="#f4d487"><ellipse cx="493" cy="306" rx="18" ry="28" filter="url(#softGlow)"/><ellipse cx="707" cy="306" rx="18" ry="28" filter="url(#softGlow)"/></g>
+            <g fill="#f4d487" stroke="none"><ellipse cx="493" cy="306" rx="18" ry="28" filter="url(#softGlow)"/><ellipse cx="707" cy="306" rx="18" ry="28" filter="url(#softGlow)"/></g>
             <g fill="#f7e6b5"><path d="M488 286h10v35h-10zM702 286h10v35h-10z"/></g>
           </g>
           <!-- 地面与中央通道 -->
@@ -105,9 +106,16 @@
             <path d="m430 468-90 292M770 468l90 292M520 468l-30 292M680 468l30 292"/>
           </g>
           <!-- 两侧烛台与心愿墙的视觉提示 -->
-          <g transform="translate(158 405)">
+          <g transform="translate(158 405)" stroke="none">
+            <ellipse cx="0" cy="72" rx="92" ry="64" fill="url(#candleWarm)"/>
             <path d="M0 45v105m-28 0h56M-20 50h40l-6 20h-28Z" fill="#3c3327" stroke="#a1844c" stroke-width="3"/>
-            <g fill="#f4cf76"><ellipse cx="-12" cy="32" rx="8" ry="15" filter="url(#softGlow)"/><ellipse cx="12" cy="26" rx="8" ry="15" filter="url(#softGlow)"/><circle cx="-12" cy="34" r="4"/><circle cx="12" cy="28" r="4"/></g>
+            <path d="M-14 20h8v30h-8zM6 20h8v30h-8z" fill="#f4e6c6"/>
+            <g fill="#ffd27a" opacity=".95">
+              <ellipse cx="-10" cy="12" rx="10" ry="18" filter="url(#softGlow)"/>
+              <ellipse cx="10" cy="8" rx="10" ry="18" filter="url(#softGlow)"/>
+              <ellipse cx="-10" cy="12" rx="3.6" ry="7"/>
+              <ellipse cx="10" cy="8" rx="3.6" ry="7"/>
+            </g>
           </g>
           <g transform="translate(1010 390)">
             <rect x="-62" y="0" width="124" height="112" rx="5" fill="#382c22" stroke="#9a7a45" stroke-width="4"/>

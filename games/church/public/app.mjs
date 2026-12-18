@@ -16,9 +16,29 @@ const VERSES = [
   { text: '你们要安静，要知道我是神。', source: '诗篇 46:10' },
   { text: '凡劳苦担重担的人，可以到我这里来，我就使你们得安息。', source: '马太福音 11:28' },
   { text: '应当一无挂虑，只要凡事借着祷告、祈求和感谢，将你们所要的告诉神。', source: '腓立比书 4:6' },
-  { text: '愿你赐我平安，如同清晨的光，安静而坚定。', source: '今日默想' },
   { text: '慈爱和诚实彼此相遇，公义和平安彼此相亲。', source: '诗篇 85:10' },
-  { text: '你们要将一切的忧虑卸给神，因为他顾念你们。', source: '彼得前书 5:7' }
+  { text: '你们要将一切的忧虑卸给神，因为他顾念你们。', source: '彼得前书 5:7' },
+  { text: '耶和华是我的牧者，我必不至缺乏。他使我躺卧在青草地上，领我在可安歇的水边。', source: '诗篇 23:1-2' },
+  { text: '但那等候耶和华的必从新得力。他们必如鹰展翅上腾，奔跑却不困倦，行走却不疲乏。', source: '以赛亚书 40:31' },
+  { text: '我必安然躺下睡觉，因为独有你耶和华使我安然居住。', source: '诗篇 4:8' },
+  { text: '我留下平安给你们，我将我的平安赐给你们。你们心里不要忧愁，也不要胆怯。', source: '约翰福音 14:27' },
+  { text: '使人和睦的人有福了，因为他们必称为神的儿子。', source: '马太福音 5:9' },
+  { text: '我要向山举目，我的帮助从何而来？我的帮助从造天地的耶和华而来。', source: '诗篇 121:1-2' },
+  { text: '如今常存的有信、有望、有爱，这三样其中最大的是爱。', source: '哥林多前书 13:13' },
+  { text: '耶和华靠近伤心的人，拯救灵性痛悔的人。', source: '诗篇 34:18' },
+  { text: '在指望中要喜乐，在患难中要忍耐，祷告要恒切。', source: '罗马书 12:12' },
+  { text: '你不要害怕，因为我与你同在；不要惊惶，因为我是你的神。我必坚固你，我必帮助你。', source: '以赛亚书 41:10' },
+  { text: '他的怒气不过是转眼之间，他的恩典乃是一生之久；一宿虽然有哭泣，早晨便必欢呼。', source: '诗篇 30:5' },
+  { text: '圣灵所结的果子，就是仁爱、喜乐、和平、忍耐、恩慈、良善、信实、温柔、节制。', source: '加拉太书 5:22-23' },
+  { text: '你的话是我脚前的灯，是我路上的光。', source: '诗篇 119:105' },
+  { text: '爱里没有惧怕；爱既完全，就把惧怕除去。', source: '约翰一书 4:18' },
+  { text: '不要为明天忧虑，因为明天自有明天的忧虑；一天的难处一天当就够了。', source: '马太福音 6:34' },
+  { text: '住在至高者隐密处的，必住在全能者的荫下。他是我的避难所，是我的山寨，是我所倚靠的。', source: '诗篇 91:1-2' },
+  { text: '凡事都有定期，天下万务都有定时。', source: '传道书 3:1' },
+  { text: '只要你行公义，好怜悯，存谦卑的心，与你的神同行。', source: '弥迦书 6:8' },
+  { text: '愿清晨的光照在你的窗前，愿你今日所遇皆温柔，所行皆安心。', source: '今日默想' },
+  { text: '愿你在疲乏时得歇息，在迷惘时见微光，在孤独时被记得。', source: '今日默想' },
+  { text: '愿你的心如同烛火，不喧哗，却足以照亮身旁的一小片黑夜。', source: '今日默想' }
 ];
 const CANDLE_NAMES = ['温暖烛光', '平安烛光', '思念烛光', '希望烛光'];
 
@@ -207,7 +227,7 @@ function onMessage(m) {
       break;
     case 'candles':
       state.candles = Array.isArray(m.candles) ? m.candles : [];
-      renderCandles();
+      renderCandles(true);
       renderPanel();
       break;
     case 'prayers':
@@ -460,7 +480,11 @@ function findNearestSeat() {
 }
 
 /* ---------- 蜡烛与心愿的场景标记 ---------- */
-function renderCandles() {
+// 蜡烛围着烛台摆放：越靠下表示越靠前，光线也更亮。
+function candleAnchor() {
+  return isPortraitLayout() ? { x: 42.5, y: 66 } : { x: 13.6, y: 67.5 };
+}
+function renderCandles(fresh) {
   let layer = world.querySelector('.candle-layer');
   if (!layer) {
     layer = document.createElement('div');
@@ -468,15 +492,46 @@ function renderCandles() {
     world.appendChild(layer);
   }
   layer.textContent = '';
-  state.candles.slice(-24).forEach((candle, index) => {
+
+  const anchor = candleAnchor();
+  const portrait = isPortraitLayout();
+  const total = state.candles.length;
+
+  // 竖屏时教堂左侧烛台被裁切，补一个 CSS 绘制的烛台，蜡烛才不是悬空的。
+  if (portrait) {
+    const stand = document.createElement('span');
+    stand.className = 'candle-stand';
+    stand.style.left = anchor.x + '%';
+    stand.style.top = (anchor.y + 5.8) + '%';
+    stand.innerHTML = '<i></i>';
+    layer.appendChild(stand);
+  }
+
+  const halo = document.createElement('span');
+  halo.className = 'candle-halo' + (total ? ' lit' : '') + (fresh && total ? ' ignite' : '');
+  halo.style.setProperty('--halo-strength', String(Math.min(.95, .34 + total * .035)));
+  halo.style.left = anchor.x + '%';
+  halo.style.top = anchor.y + '%';
+  halo.style.width = portrait ? '24%' : '30%';
+  halo.style.height = portrait ? '18%' : '34%';
+  layer.appendChild(halo);
+
+  const list = state.candles.slice(-24);
+  list.forEach((candle, index) => {
     const node = document.createElement('span');
-    node.className = `votive c${candle.color}`;
-    const angle = index * 2.399;
-    const radius = 8 + Math.sqrt(index) * 1.45;
-    const baseX = isPortraitLayout() ? 36 : 14.2;
-    node.style.left = (baseX + Math.cos(angle) * radius * .62) + '%';
-    node.style.top = (54.2 + Math.sin(angle) * radius * .28) + '%';
-    node.title = `${escapeHTML(candle.name)} 点亮的烛光`;
+    node.className = `votive c${candle.color}` + (fresh && index === list.length - 1 ? ' fresh' : '');
+    // 黄金角螺旋散布：数量少时不重叠，数量多时自然围成一圈。
+    const angle = index * 2.39996;
+    const radius = Math.sqrt(index + .5) * (portrait ? .95 : 1.02);
+    const x = anchor.x + Math.cos(angle) * radius;
+    const y = anchor.y + Math.sin(angle) * radius * .92;
+    node.style.left = x + '%';
+    node.style.top = y + '%';
+    node.style.zIndex = String(Math.round(y * 10));
+    // 越靠前的蜡烛越大，形成一点纵深。
+    node.style.setProperty('--s', (0.86 + Math.max(0, Math.min(1, (y - anchor.y + 4.6) / 9.2)) * .34).toFixed(2));
+    node.title = `${candle.name} 点亮的烛光`;
+    node.innerHTML = '<i class="votive-glow"></i><i class="votive-wax"></i><i class="votive-flame"></i>';
     layer.appendChild(node);
   });
 }
@@ -595,8 +650,9 @@ function renderModal() {
   else if (state.modal === 'ceremony') renderCeremony();
 }
 function renderCandle() {
+  const lit = state.candles.length;
   modalBody.innerHTML = `
-    <p class="modal-intro">烛光象征盼望与思念。选择一份心意，在烛台前静静点亮。</p>
+    <p class="modal-intro">烛光象征盼望与思念。${lit ? `此刻烛台上已有 ${lit} 盏烛光在亮着。` : '为平安点起第一盏烛光吧。'}选择一份心意，在烛台前静静点亮。</p>
     <div class="color-options">${CANDLE_NAMES.map((name, i) => `<button class="color-option ${state.selectedColor === i ? 'selected' : ''}" data-color="${i}"><i></i><span>${name}</span></button>`).join('')}</div>
     <div class="form-actions"><button class="secondary-btn" data-close>稍后</button><button class="primary-btn" id="confirmCandle"><svg><use href="#i-candle"/></svg>点亮烛光</button></div>`;
   modalBody.querySelectorAll('[data-color]').forEach(button => button.addEventListener('click', () => {
@@ -647,7 +703,7 @@ function renderPrayerList() {
   }));
 }
 function renderScriptureList() {
-  modalBody.innerHTML = `<p class="modal-intro">暂停片刻，选一段文字安静阅读。</p><div class="scripture-list">${VERSES.map((verse, i) => `
+  modalBody.innerHTML = `<p class="modal-intro">暂停片刻，选一段文字安静阅读。共 ${VERSES.length} 段经文与默想。</p><div class="scripture-list">${VERSES.map((verse, i) => `
     <button class="scripture-item" data-reading="${i}"><strong>${escapeHTML(verse.source)}</strong><span>${escapeHTML(verse.text)}</span></button>`).join('')}</div>`;
   modalBody.querySelectorAll('[data-reading]').forEach(button => button.addEventListener('click', () => {
     state.readingIndex = Number(button.dataset.reading);
@@ -657,9 +713,15 @@ function renderScriptureList() {
   }));
 }
 function renderReading(index) {
+  state.readingIndex = index;
   const verse = VERSES[index] || VERSES[0];
-  modalBody.innerHTML = `<div class="reading-view"><p>${escapeHTML(verse.text)}</p><footer>—— ${escapeHTML(verse.source)}</footer><div class="form-actions"><button class="secondary-btn" id="backScripture">返回经文列表</button><button class="primary-btn" id="readingPray">安静祈祷</button></div></div>`;
+  const hasPrev = index > 0;
+  const hasNext = index < VERSES.length - 1;
+  modalBody.innerHTML = `<div class="reading-view"><p>${escapeHTML(verse.text)}</p><footer>—— ${escapeHTML(verse.source)}</footer>
+    <div class="form-actions">${hasPrev ? '<button class="secondary-btn" id="prevReading">上一段</button>' : ''}<button class="secondary-btn" id="backScripture">返回经文列表</button>${hasNext ? '<button class="secondary-btn" id="nextReading">下一段</button>' : ''}<button class="primary-btn" id="readingPray">安静祈祷</button></div></div>`;
   $('backScripture').addEventListener('click', () => { state.modal = 'scripture'; $('modalTitle').textContent = '经文与默想'; renderScriptureList(); });
+  $('prevReading')?.addEventListener('click', () => renderReading(index - 1));
+  $('nextReading')?.addEventListener('click', () => renderReading(index + 1));
   $('readingPray').addEventListener('click', () => { closeModal(); if (!state.praying) togglePray(); });
 }
 function renderChat() {
